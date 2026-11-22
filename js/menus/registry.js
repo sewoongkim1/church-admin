@@ -47,7 +47,7 @@ export const MENUS = [
     role: "content", load: () => import("./memorize/praise.js") },
   { id: "status", group: "사역 신청", icon: "📋", label: "신청 현황", desc: "접수·임명·취소 · 같은 번호 확인 · 삭제",
     role: "ministry", load: () => import("./ministry/status.js") },
-  { id: "catalog", group: "사역 신청", icon: "🗂️", label: "사역팀 정보", desc: "팀 설명 · 언제 · 담당 · 지금 섬기는 분 · 차례",
+  { id: "catalog", group: "사역 신청", icon: "🗂️", label: "사역팀 정보", desc: "팀 이름 · 신청/임명직 · 설명 · 언제 · 담당 · 차례",
     role: "ministry", load: () => import("./ministry/catalog.js") },
   { id: "paper", group: "사역 신청", icon: "📋", label: "종이 명단 올리기", desc: "엑셀·붙여넣기로 한꺼번에 · 알림은 가지 않아요",
     role: "ministry", load: () => import("./ministry/paper.js") },

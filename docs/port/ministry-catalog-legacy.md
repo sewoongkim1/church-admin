@@ -1,5 +1,10 @@
 # 「🗂️ 사역팀 정보」 화면 — 레거시 추출 (읽기 전용 조사)
 
+> ⚠️ **2026-11-22 바뀜 — 2027 목록의 원본은 이제 어드민이다.** 아래 원문(2026-09-10 성도님 결정)의 「팀 추가·삭제·이름은
+> 여기서 하지 않는다 — 원본은 부서 확인 엑셀 → 시드」는 더는 맞지 않는다. church-admin 은 고치기에서 **팀 이름**과
+> **받는 방법(`kind` — 신청/임명직)**을 바꾸고 임명직 팀도 설명을 고친다(팀 추가·삭제·위원회·묶음 이름은 아직 없다).
+> 2027 시드를 다시 돌리지 말 것. 지금 규칙: `docs/notes/ministry-catalog.md`. 아래 코드 인용은 옮길 때의 원문이라 그대로 둔다.
+
 대상: `admin-stats.html`(성경암송 v2, `renderMinistryCatalog` 및 부속) + `supabase/functions/api/index.ts`
 (`ministryCatalog`·`ministryCatalogSave`·`ministryCatalogOrder` 및 헬퍼) + `supabase/*.sql`(`ministry_catalog`
 테이블 이력).
@@ -398,6 +403,8 @@ async function ministryCatalogSave(b: any) {
 + 「② 언제」 열 칸(day_sun/day_fri/day_sat/day_week/freq_weekly/freq_biweekly/freq_monthly/freq_adhoc/time_from/time_to)**뿐이다.
 `committee`·`team`·`group_name`·`kind`·`sort_order`는 이 액션으로 바꿀 수 없다(팀 추가·삭제·이름 변경·차례는
 엑셀 시드와 `ministryCatalogOrder` 몫 — 성도님 결정 2026-09-10).
+⚠️ **2026-11-22 바뀜:** church-admin 의 `ministryCatalogSave` 는 이제 `team`·`kind` 도 받는다(2027 목록의 원본이 어드민이 됐다 —
+`docs/notes/ministry-catalog.md`). `committee`·`group_name`·팀 추가·삭제는 여전히 바꾸지 않는다. 차례는 그대로 `ministryCatalogOrder`.
 
 ### 1.8 `ministryCatalogOrder` — 같은 위원회 안에서 차례 바꾸기(**관리자만**)
 
