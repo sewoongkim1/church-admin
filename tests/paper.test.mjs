@@ -141,3 +141,27 @@ test("ministryPaperOne — 다 맞는 줄은 error 없이 넘어간다(뒤 단�
   assert.equal(r.appliedAt, "2026-08-31T15:00:00.000Z");
   assert.equal(r.decidedAt, "2026-09-14T15:00:00.000Z");
 });
+
+import { paperTeamCands, paperTeamAmbiguous } from "../supabase/functions/church-admin/paper.ts";
+
+test("paperTeamCands — 이름만이면 모든 위원회에서 · 위원회를 적으면 그 안에서 · 띄어쓰기·대소문자 무시", () => {
+  const cat = [
+    { id: 1, committee: "예배부", group_name: "", team: "운영" },
+    { id: 2, committee: "전도부", group_name: "", team: "운영" },
+    { id: 3, committee: "찬양부", group_name: "찬양대", team: "AV 지원" },
+    { id: 4, committee: "찬양부", group_name: "찬양팀", team: "av지원" },
+  ];
+  assert.deepEqual(paperTeamCands(cat, "", "운영").map((t) => t.id), [1, 2]);
+  assert.deepEqual(paperTeamCands(cat, "전도 부", " 운영 ").map((t) => t.id), [2]);
+  assert.deepEqual(paperTeamCands(cat, "", "없는팀"), []);
+  // ⚠️ 같은 위원회의 다른 묶음에 같은 이름 — 예전에는 위원회|팀 열쇠 하나에 덮어써 말없이 한쪽으로 들어갔다(2026-11-22 찾음)
+  assert.deepEqual(paperTeamCands(cat, "찬양부", "AV지원").map((t) => t.id), [3, 4]);
+});
+
+test("paperTeamAmbiguous — 후보가 둘 이상일 때의 까닭(위원회를 적었으면 묶음을, 아니면 위원회를 알려 준다)", () => {
+  const two = [{ committee: "예배부", group_name: "", team: "운영" }, { committee: "전도부", group_name: "", team: "운영" }];
+  assert.equal(paperTeamAmbiguous(two, ""), "같은 이름의 사역이 2개입니다 — 위원회도 적어 주세요 (예배부, 전도부)");
+  const same = [{ committee: "찬양부", group_name: "찬양대", team: "AV 지원" }, { committee: "찬양부", group_name: "찬양팀", team: "av지원" }];
+  assert.equal(paperTeamAmbiguous(same, "찬양부"),
+    "찬양부에 같은 이름의 사역이 2개입니다 (묶음: 찬양대, 찬양팀) — 🗂️ 사역팀 정보에서 이름을 서로 다르게 고친 뒤 올려 주세요");
+});

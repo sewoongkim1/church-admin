@@ -12,7 +12,7 @@ import { canCall, identityCandidates, identityKey, kakaoAvatar, kakaoNickname, n
 import { ORDER_NOT_LIVE, orderIsLive, statusPatch } from "./ministry.ts";
 import { ministryFreqOf, ministryHtml, ministryMemberLine, ministryTimeIn, MINISTRY_FREQ_COLS, MINISTRY_FREQ_KEYS,
   appointNeedsConfirm, catalogKindIn, catalogTeamClash, catalogTeamIn } from "./catalog.ts";
-import { appIdentityKey, legacyNorm, ministryPaperKeys, ministryPaperOne, paperName, PAPER_MAX_ROWS } from "./paper.ts";
+import { appIdentityKey, legacyNorm, ministryPaperKeys, ministryPaperOne, paperName, paperTeamAmbiguous, paperTeamCands, PAPER_MAX_ROWS } from "./paper.ts";
 import { applicantFromPaper, applicantFromWho, churchFor, churchPositionFor, lookupKeys, toCand, type Cand } from "./people-match.ts";
 import { parseSearch, searchDetail, sortOrder, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_KEYS, type Search } from "./people-query.ts";
 // 성경필사(암송)(Task 5) — 기존 import 줄은 고치지 않고 새 줄로 더한다. Task 6~8 은 여기 든 이름을 다시 들이지 않는다(두 번 선언 = 배포 실패).
@@ -1166,17 +1166,9 @@ async function ministryPaper(ctx: Ctx, b: any, save: boolean) {
     return { ok: false, error: "한 번에 " + PAPER_MAX_ROWS + "줄까지 올릴 수 있습니다 (지금 " + raws.length + "줄)" };
   }
 
-  // 사역팀 — 이름만 적어도 찾게 하되, 같은 이름이 둘이면 위원회를 물어본다
-  const cat = await allRows(() => db.from("ministry_catalog").select("id,committee,team,kind").eq("year", year));
-  const flat = (s: string) => legacyNorm(s).replace(/\s+/g, "").toLowerCase();
-  const byTeam = new Map<string, any[]>();
-  const byFull = new Map<string, any>();
-  for (const t of cat as any[]) {
-    const k = flat(t.team);
-    if (!byTeam.has(k)) byTeam.set(k, []);
-    byTeam.get(k)!.push(t);
-    byFull.set(flat(t.committee) + "|" + k, t);
-  }
+  // 사역팀 — 이름만 적어도 찾게 하되, 같은 이름이 둘이면 위원회를 물어본다(paper.ts paperTeamCands · 2026-11-22 —
+  //   위원회를 적었는데도 같은 위원회의 다른 묶음에 같은 이름이 있으면 말없이 한쪽으로 넣지 않고 막는다)
+  const cat = await allRows(() => db.from("ministry_catalog").select("id,committee,group_name,team,kind").eq("year", year));
 
   // 올해 신청 전부 — 3개 상한·같은 사역 중복·같은 이름/번호 확인에 쓴다
   const orders = await allRows(() => db.from("ministry_orders")
@@ -1207,16 +1199,9 @@ async function ministryPaper(ctx: Ctx, b: any, save: boolean) {
 
   for (const r of rows) {
     if (r.error) continue;
-    const tk = flat(r.team);
-    const cand = r.committee
-      ? [byFull.get(flat(r.committee) + "|" + tk)].filter(Boolean)
-      : (byTeam.get(tk) ?? []);
+    const cand = paperTeamCands(cat as any[], r.committee, r.team);
     if (!cand.length) { r.error = "사역 목록에 없는 이름입니다"; continue; }
-    if (cand.length > 1) {
-      r.error = "같은 이름의 사역이 " + cand.length + "개입니다 — 위원회도 적어 주세요 (" +
-        cand.map((t: any) => t.committee).join(", ") + ")";
-      continue;
-    }
+    if (cand.length > 1) { r.error = paperTeamAmbiguous(cand, r.committee); continue; }
     const t = cand[0];
     const st = r.rowStatus || status;                 // 줄에 적었으면 그 줄만 그대로
     r.status = st;

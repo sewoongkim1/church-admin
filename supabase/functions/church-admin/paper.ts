@@ -131,3 +131,24 @@ export function ministryPaperOne(raw: any, i: number) {
   else if (out.badStatus) out.error = "상태는 임명·취소·신청 중에 적어 주세요 (" + out.badStatus + ")";
   return out;
 }
+
+// ============================================================================
+// 사역팀 찾기(2026-11-22 · 옛 원문은 index.ts 안의 byTeam·byFull 두 표였다)
+// ============================================================================
+// 이름만 적었으면 모든 위원회에서, 위원회를 적었으면 그 위원회 안에서 찾는다 — 띄어쓰기·대소문자는 보지 않는다.
+// ⚠️ 위원회를 적어도 후보가 둘일 수 있다 — 같은 위원회의 다른 묶음에 같은 이름(🗂️ 사역팀 정보의 이름 겹침 확인은
+//    「같은 묶음」 안에서만 막는다). 예전 byFull(위원회|팀 열쇠 하나)은 뒤의 것이 덮어써 말없이 한쪽 팀으로 들어갔다.
+//    2026-11-22 부터 팀 이름을 어드민에서 바꾸므로 생길 수 있는 일이라, 후보를 모두 돌려 호출부가 「둘」로 막게 했다.
+const paperFlat = (s: unknown): string => legacyNorm(s).replace(/\s+/g, "").toLowerCase();
+export function paperTeamCands<T extends { committee: string; team: string }>(cat: T[], committee: unknown, team: unknown): T[] {
+  const tk = paperFlat(team), ck = paperFlat(committee);
+  return cat.filter((t) => paperFlat(t.team) === tk && (!ck || paperFlat(t.committee) === ck));
+}
+// 후보가 둘 이상일 때의 까닭 — 위원회를 적지 않았으면 위원회를 적으라고, 적었는데도 둘이면 묶음을 알려 준다
+export function paperTeamAmbiguous(cand: { committee: string; group_name?: string }[], committee: unknown): string {
+  if (!paperFlat(committee)) {
+    return "같은 이름의 사역이 " + cand.length + "개입니다 — 위원회도 적어 주세요 (" + cand.map((t) => t.committee).join(", ") + ")";
+  }
+  return cand[0].committee + "에 같은 이름의 사역이 " + cand.length + "개입니다 (묶음: " +
+    cand.map((t) => t.group_name || "없음").join(", ") + ") — 🗂️ 사역팀 정보에서 이름을 서로 다르게 고친 뒤 올려 주세요";
+}
