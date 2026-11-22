@@ -314,6 +314,16 @@ let catalogRow = null;                 // desc_note/day_sun/time 시험에 쓸 �
 let catalogCommittee = null;           // 차례 시험에 쓸 위원회
 let catalogCommitteeIds = [];          // 그 위원회의 id 들 — sort_order 오름차순
 let catalogCommitteeSlots = [];        // 그 id 들이 원래 갖고 있던 sort_order 값(같은 순서)
+// 사역팀 정보 — 팀 이름·신청직/임명직 바꾸기(2026-11-22) 시험 자료. ⚠️ 개발의 진짜 팀은 이름을 바꾸지 않는다(그 팀의
+//   신청서 이름까지 바뀐다) — 시험 위원회에 두 팀·시험 users 한 줄·신청서 세 줄을 그 시험 안에서 만들고, 끝에(그리고 after() 에서) 지운다.
+const CK = { committee: "ca-test-cat-" + STAMP, a: "ca-test-가-" + STAMP, b: "ca-test-나-" + STAMP, person: "ca-test-ck-" + STAMP,
+  ids: [], orderIds: [], userId: null };
+async function clearCatalogKindFixtures() {
+  if (CK.orderIds.length) await rest(`ministry_orders?id=in.(${CK.orderIds.join(",")})`, "DELETE");
+  if (CK.ids.length) await rest(`ministry_orders?team_id=in.(${CK.ids.join(",")})`, "DELETE");
+  await rest(`ministry_catalog?committee=eq.${encodeURIComponent(CK.committee)}`, "DELETE");
+  if (CK.userId) await rest("users?id=eq." + CK.userId, "DELETE");
+}
 
 // 교인명부 시험 자료 지우기 — before() 첫머리(지난번이 도중에 멈춰 남긴 찌꺼기)와 after() 맨 앞에서 부른다
 async function clearPeopleFixtures() {
@@ -328,6 +338,13 @@ before(async () => {
   const evStale = new Date(Date.now() - 3600 * 1000).toISOString();
   await rest(`events?id=like.ca-test-*&created_at=lt.${evStale}`, "DELETE");
   await rest(`users?name=like.ca-test-evapp-*&created_at=lt.${evStale}`, "DELETE");
+  // 사역팀 정보 이름·임명직 시험(CK) — 지난번이 도중에 멈춰 남긴 시험 위원회(한 시간 넘은 것만 · 딸린 신청서 먼저)
+  const ckStale = await rest(`ministry_catalog?select=id&committee=like.ca-test-cat-*&created_at=lt.${evStale}`, "GET");
+  if (ckStale.length) {
+    await rest(`ministry_orders?team_id=in.(${ckStale.map((r) => r.id).join(",")})`, "DELETE");
+    await rest(`ministry_catalog?id=in.(${ckStale.map((r) => r.id).join(",")})`, "DELETE");
+  }
+  await rest(`users?name=like.ca-test-ck-*&created_at=lt.${evStale}`, "DELETE");
   for (const k of ["none", "pending", "disabled", "ministry", "directory", "bibleevent", "super"]) people[k] = await makeUser(k);
   await makeMember(people.pending, "pending", []);
   await makeMember(people.disabled, "disabled", ["super"]);
@@ -450,6 +467,7 @@ after(async () => {
   // ministry_orders 먼저, 그다음 users — 이미 지워진(id) 것이 있어도 오류로 보지 않는다
   for (const id of minTestOrderIds) await step("신청 " + id, () => rest("ministry_orders?id=eq." + id, "DELETE"));
   if (minTestUserId) await step("시험 users", () => rest("users?id=eq." + minTestUserId, "DELETE"));
+  await step("사역팀 정보 이름·임명직 시험 자료", clearCatalogKindFixtures);
   // ⚠️ 사역팀 정보 — 시험 중 무엇을 어디까지 바꿨든(assert 가 도중에 던졌어도) 원래 값으로 되돌린다.
   //   차례 시험은 항상 원래 순서(같은 차례) 아니면 검증 단계에서 막혀 sort_order 를 안 건드리므로
   //   여긴 desc_note/day_sun/time/capacity_note 만.
@@ -788,6 +806,91 @@ test("사역팀 정보: 목록 모양 · 설명 고치기(원래대로 되돌림
   const acts = (await call(people.super.token, "auditList", { limit: 30 })).body.rows.map((r) => r.action);
   assert.ok(acts.includes("ministry.catalog"), JSON.stringify(acts));
   assert.ok(acts.includes("ministry.order"), JSON.stringify(acts));
+});
+
+test("사역팀 정보: 팀 이름 바꾸기(같은 해 신청서도 새 이름 · 다른 해 그대로 · 겹침·빈 값·긴 값 거절) · 임명직 바꾸기(신청서 있으면 needConfirm · 확인하면 바뀜 · 되돌리기) · 바뀐 기록", async () => {
+  const m = people.ministry.token;
+  const cfg = await rest("app_config?select=value&key=eq.ministry", "GET");
+  const year = Number(cfg[0]?.value?.year) || 2027;
+  try {
+    const [u] = await rest("users", "POST", { type: "교구", gu: "시험", mok: "0", name: CK.person,
+      identity_key: "교구|시험|0|||" + CK.person });
+    CK.userId = u.id;
+    const [A, B] = await rest("ministry_catalog", "POST", [
+      { year, committee: CK.committee, group_name: "", team: CK.a, kind: "apply", sort_order: 99990 },
+      { year, committee: CK.committee, group_name: "", team: CK.b, kind: "apply", sort_order: 99991 }]);
+    CK.ids.push(A.id, B.id);
+    const ord = (y, team_id, team, status) => ({ year: y, user_id: u.id, team_id, committee: CK.committee, team,
+      name: CK.person, status, phone: "010-0000-0000", source: "app" });
+    const orders = await rest("ministry_orders", "POST", [
+      ord(year, A.id, CK.a, "신청완료"),        // 살아 있는 신청서(같은 해)
+      ord(year - 1, A.id, CK.a, "임명확정"),    // 다른 해 — 이름도 임명직 확인 수도 그대로여야 한다
+      ord(year, B.id, CK.b, "취소")]);          // 살아 있지 않은 신청서
+    CK.orderIds.push(...orders.map((o) => o.id));
+    const teamOf = async (id) => (await rest(`ministry_orders?select=team&id=eq.${id}`, "GET"))[0]?.team;
+    const catOf = async (id) => (await rest(`ministry_catalog?select=team,kind,desc_note&id=eq.${id}`, "GET"))[0];
+
+    // 이름 바꾸기 — 앞뒤 공백은 걷어 저장 · 같은 해·같은 팀의 신청서만 새 이름
+    const newA = "ca-test-다-" + STAMP;
+    const r1 = await call(m, "ministryCatalogSave", { id: A.id, team: "  " + newA + "  " });
+    assert.equal(r1.body.ok, true, JSON.stringify(r1.body));
+    assert.equal(r1.body.team, newA);
+    assert.equal(r1.body.ordersRenamed, 1);
+    assert.equal(await teamOf(orders[0].id), newA, "같은 해 신청서는 새 이름");
+    assert.equal(await teamOf(orders[1].id), CK.a, "다른 해 신청서는 그대로");
+    assert.equal(await teamOf(orders[2].id), CK.b, "다른 팀 신청서는 그대로");
+    const listed = (await call(m, "ministryCatalogAdmin")).body.list.find((x) => x.id === A.id);
+    assert.equal(listed?.team, newA);
+    // 같은 이름을 다시 보내면 그대로 ok — 맞출 신청서 없음
+    const again = await call(m, "ministryCatalogSave", { id: A.id, team: newA });
+    assert.equal(again.body.ok, true, JSON.stringify(again.body));
+    assert.equal(again.body.ordersRenamed, 0);
+
+    // 겹침 — 같은 위원회·묶음의 다른 팀 이름(대소문자만 달라도) → 거절 · 함께 보낸 칸도 안 바뀐다
+    const dup = await call(m, "ministryCatalogSave", { id: B.id, team: newA.toUpperCase(), desc_note: "바뀌면 안 됨" });
+    assert.equal(dup.body.ok, false);
+    assert.match(dup.body.error, /이미 있습니다/);
+    assert.deepEqual(await catOf(B.id), { team: CK.b, kind: "apply", desc_note: "" });
+    assert.equal((await call(m, "ministryCatalogSave", { id: B.id, team: "   " })).body.error, "팀 이름을 적어 주세요");
+    assert.match((await call(m, "ministryCatalogSave", { id: B.id, team: "가".repeat(41) })).body.error, /40자까지/);
+
+    // 임명직 — B 에는 취소된 신청서뿐 → 묻지 않고 바뀐다 → 되돌리기도 묻지 않는다
+    const bAp = await call(m, "ministryCatalogSave", { id: B.id, kind: "appoint" });
+    assert.equal(bAp.body.ok, true, JSON.stringify(bAp.body));
+    assert.equal(bAp.body.appoint, true);
+    assert.equal((await call(m, "ministryCatalogSave", { id: B.id, kind: "apply" })).body.appoint, false);
+
+    // A 에는 살아 있는 신청서 1건(같은 해 — 다른 해 임명확정은 세지 않는다) → needConfirm · 아무 칸도 안 바뀐다
+    const ask = await call(m, "ministryCatalogSave", { id: A.id, kind: "appoint", desc_note: "바뀌면 안 됨" });
+    assert.deepEqual(ask.body, { ok: false, needConfirm: true, count: 1 });
+    assert.deepEqual(await catOf(A.id), { team: newA, kind: "apply", desc_note: "" });
+    // 확인 표시를 붙이면 바뀐다 — 낸 신청서는 그대로 남는다
+    const yes = await call(m, "ministryCatalogSave", { id: A.id, kind: "appoint", confirmAppoint: true });
+    assert.equal(yes.body.ok, true, JSON.stringify(yes.body));
+    assert.equal(yes.body.appoint, true);
+    assert.equal((await rest(`ministry_orders?select=id&team_id=eq.${A.id}`, "GET")).length, 2);
+    // 이미 임명직이면 다시 묻지 않는다 · 임명직도 설명을 고칠 수 있다
+    const apDesc = await call(m, "ministryCatalogSave", { id: A.id, kind: "appoint", desc_note: "임명직 설명 " + STAMP });
+    assert.equal(apDesc.body.ok, true, JSON.stringify(apDesc.body));
+    assert.equal(apDesc.body.desc, "임명직 설명 " + STAMP);
+    // 임명직 → 신청직(되돌리기)은 묻지 않는다
+    const back = await call(m, "ministryCatalogSave", { id: A.id, kind: "apply" });
+    assert.equal(back.body.ok, true, JSON.stringify(back.body));
+    assert.equal(back.body.appoint, false);
+    assert.equal((await call(m, "ministryCatalogSave", { id: A.id, kind: "임명" })).body.error, "신청·임명 구분이 올바르지 않습니다");
+
+    // 바뀐 기록 — 옛 이름 · 맞춘 신청서 수 · 받는 방법
+    const rows = (await call(people.super.token, "auditList", { limit: 40 })).body.rows
+      .filter((r) => r.action === "ministry.catalog" && r.target === String(A.id));
+    const ren = rows.find((r) => r.detail?.from === CK.a);
+    assert.ok(ren, JSON.stringify(rows.map((r) => r.detail)));
+    assert.equal(ren.detail.team, newA);
+    assert.equal(ren.detail.orders, 1);
+    assert.ok(rows.some((r) => r.detail?.kind === "appoint"), "임명직으로 바꾼 기록");
+  } finally {
+    await clearCatalogKindFixtures();
+    CK.orderIds.length = 0; CK.ids.length = 0; CK.userId = null;
+  }
 });
 
 test("종이 명단: 살펴보기는 안 만든다 · 넣기 → 저장·계정 생성 · 재업로드는 멱등 · 취소 사유 없음 · 없는 팀 · 4번째 줄 상한 · 결정줄 번호 남김 · 지명 팀 · 바뀐 기록", async () => {

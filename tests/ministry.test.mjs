@@ -65,3 +65,11 @@ test("SQL 007 — 180일 자동 지우기는 지금도 결정 상태인 줄만(D
   assert.match(upd[0], /decided_at\s*<\s*now\(\)\s*-\s*interval\s*'180 days'/i);
   assert.match(upd[0], /phone\s+is\s+not\s+null/i);
 });
+
+import { ORDER_NOT_LIVE, orderIsLive } from "../supabase/functions/church-admin/ministry.ts";
+
+test("살아 있는 신청서 — 취소·미채택이 아닌 것(종이 명단 3개 상한·임명직 바꾸기 확인이 같은 목록을 쓴다)", () => {
+  assert.deepEqual(ORDER_NOT_LIVE, ["미채택", "취소"]);
+  for (const st of ["신청완료", "접수완료", "임명확정"]) assert.equal(orderIsLive(st), true, st);
+  for (const st of ["미채택", "취소"]) assert.equal(orderIsLive(st), false, st);
+});

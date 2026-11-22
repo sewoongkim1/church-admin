@@ -9,8 +9,9 @@
 // ============================================================
 import { createClient } from "npm:@supabase/supabase-js@2.117.2";
 import { canCall, identityCandidates, identityKey, kakaoAvatar, kakaoNickname, norm, parseIdentity, parseRoles } from "./authz.ts";
-import { statusPatch } from "./ministry.ts";
-import { ministryFreqOf, ministryHtml, ministryMemberLine, ministryTimeIn, MINISTRY_FREQ_COLS, MINISTRY_FREQ_KEYS } from "./catalog.ts";
+import { ORDER_NOT_LIVE, orderIsLive, statusPatch } from "./ministry.ts";
+import { ministryFreqOf, ministryHtml, ministryMemberLine, ministryTimeIn, MINISTRY_FREQ_COLS, MINISTRY_FREQ_KEYS,
+  appointNeedsConfirm, catalogKindIn, catalogTeamClash, catalogTeamIn } from "./catalog.ts";
 import { appIdentityKey, legacyNorm, ministryPaperKeys, ministryPaperOne, paperName, PAPER_MAX_ROWS } from "./paper.ts";
 import { applicantFromPaper, applicantFromWho, churchFor, churchPositionFor, lookupKeys, toCand, type Cand } from "./people-match.ts";
 import { parseSearch, searchDetail, sortOrder, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_KEYS, type Search } from "./people-query.ts";
@@ -969,15 +970,46 @@ async function ministryCatalogAdmin() {
 }
 
 // 설명 네 칸 + 담당 한 줄 + 「② 언제」 — 관리자만. **보내온 칸만** 고친다(원문 1.7 그대로).
+// 2026-11-22 — 팀 이름(team)·신청직/임명직(kind)도 받는다(이 날부터 2027 목록의 원본은 어드민이다 · 옛 원문에 없는 새 규칙).
+//   · team: catalogTeamIn 으로 다듬고, 같은 해·같은 위원회·같은 묶음에 겹치는 이름(띄어쓰기·대소문자만 달라도)이면 거절.
+//     보내오면 같은 팀(team_id)·같은 해의 ministry_orders.team 도 그 이름으로 맞춘다(이미 낸 신청서가 새 이름으로 보이게 ·
+//     이름이 같은 줄은 건드리지 않으니 다시 보내도 된다 — 앞선 저장이 신청서를 맞추다 멈췄으면 다시 저장이 마저 맞춘다).
+//     다른 해의 신청서·사역 이력(ministry_history)·다른 표는 그대로다. 신청서의 updated_at 은 올리지 않는다(상태를 바꾼 것이 아니다).
+//   · kind: 신청직 → 임명직인데 그 팀(같은 해)에 살아 있는 신청서(ministry.ts orderIsLive)가 있으면 바꾸지 않고
+//     { ok:false, needConfirm:true, count } — 화면이 담당자에게 한 번 더 묻고 confirmAppoint:true 를 붙여 다시 보낸다.
+//     임명직 → 신청직은 묻지 않는다.
+//   ⚠️ 거절·확인 요청은 모두 쓰기 전에 돌려준다 — 무엇이 걸리든 이번 요청의 어떤 칸도 바뀌지 않는다.
 async function ministryCatalogSave(ctx: Ctx, b: any) {
   const id = Number(b.id) || 0;
   if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: "not-found" };
   const { data: cur, error: e0 } = await db.from("ministry_catalog")
-    .select("day_sun").eq("id", id).maybeSingle();
+    .select("year,committee,group_name,team,kind,day_sun").eq("id", id).maybeSingle();
   if (e0) throw e0;
   if (!cur) return { ok: false, error: "not-found" };
 
   const patch: Record<string, unknown> = {};
+  let teamTo: string | null = null;   // 보내온 이름(다듬은 뒤) — 신청서 이름 맞추기에 쓴다
+  if ("team" in b) {
+    const t = catalogTeamIn(b.team);
+    if (t.err !== undefined) return { ok: false, error: t.err };
+    teamTo = t.v;
+    if (t.v !== cur.team) {
+      const same = await allRows(() => db.from("ministry_catalog").select("id,team")
+        .eq("year", cur.year).eq("committee", cur.committee).eq("group_name", cur.group_name ?? "")
+        .order("id", { ascending: true }));
+      const clash = catalogTeamClash(t.v, same, id);
+      if (clash !== null) {
+        return { ok: false, error: "「" + cur.committee + (cur.group_name ? " · " + cur.group_name : "") +
+          "」에 「" + clash + "」 팀이 이미 있습니다 — 다른 이름을 적어 주세요" };
+      }
+      patch.team = t.v;
+    }
+  }
+  if ("kind" in b) {
+    const k = catalogKindIn(b.kind);
+    if (k.err !== undefined) return { ok: false, error: k.err };
+    if (k.v !== cur.kind) patch.kind = k.v;
+  }
   for (const [key, max] of [["schedule_note", 160], ["desc_note", 400],
                             ["capacity_note", 80], ["members_note", 1200],
                             ["leader_note", 200]] as [string, number][]) {
@@ -998,6 +1030,17 @@ async function ministryCatalogSave(ctx: Ctx, b: any) {
   const sunOn = "day_sun" in b ? !!b.day_sun : !!cur.day_sun;
   if (!sunOn) { patch.time_from = null; patch.time_to = null; }
 
+  // 신청직 → 임명직 — 살아 있는 신청서가 있으면 묻는다(위 머리 주석). 세는 것은 같은 해·같은 팀(team_id)만.
+  if (patch.kind === "appoint") {
+    const { count, error: e1 } = await db.from("ministry_orders").select("id", { count: "exact", head: true })
+      .eq("team_id", id).eq("year", cur.year)
+      .not("status", "in", "(" + ORDER_NOT_LIVE.map((s) => '"' + s + '"').join(",") + ")");
+    if (e1) throw e1;
+    if (appointNeedsConfirm(cur.kind, "appoint", count ?? 0, b.confirmAppoint)) {
+      return { ok: false, needConfirm: true, count: count ?? 0 };
+    }
+  }
+
   // 잘린 칸을 돌려준다 — ⚠️ 이번에 보낸 칸만 견준다(안 보낸 칸을 재려다 undefined.length 500 사고, 원문 참고)
   const cut: string[] = [];
   for (const [key, label] of [["schedule_note", "시간"], ["desc_note", "하는 일"],
@@ -1007,14 +1050,34 @@ async function ministryCatalogSave(ctx: Ctx, b: any) {
     if (ministryHtml((b as any)[key], 99999).length > String(patch[key] ?? "").length) cut.push(label);
   }
 
-  const { data, error } = await db.from("ministry_catalog")
-    .update(patch).eq("id", id)
-    .select("id,committee,team,schedule_note,desc_note,capacity_note,members_note,leader_note,"
-      + "day_sun,day_fri,day_sat,day_week,time_from,time_to," + MINISTRY_FREQ_COLS).single();
-  if (error) throw error;
-  await audit(ctx, "ministry.catalog", String(id), { team: data.team, fields: Object.keys(patch) });
+  // 바꿀 칸이 없으면(같은 이름만 보내왔다 등) 읽기만 — 빈 update 를 보내지 않는다
+  const catCols = "id,committee,team,kind,schedule_note,desc_note,capacity_note,members_note,leader_note,"
+    + "day_sun,day_fri,day_sat,day_week,time_from,time_to," + MINISTRY_FREQ_COLS;
+  const { data, error } = await (Object.keys(patch).length
+    ? db.from("ministry_catalog").update(patch).eq("id", id).select(catCols).single()
+    : db.from("ministry_catalog").select(catCols).eq("id", id).single());
+  if (error) {
+    // 같은 이름을 두 분이 거의 같이 저장하면 위 겹침 확인을 둘 다 지나고 DB 유일 제약이 막는다
+    if (error.code === "23505") return { ok: false, error: "같은 부서·묶음에 같은 이름의 팀이 이미 있습니다 — 새로 불러온 뒤 다시 적어 주세요" };
+    throw error;
+  }
+
+  // 이름을 보내왔으면 같은 해·같은 팀의 신청서 이름을 맞춘다(위 머리 주석)
+  let ordersRenamed = 0;
+  if (teamTo !== null) {
+    const { data: moved, error: e3 } = await db.from("ministry_orders").update({ team: teamTo })
+      .eq("team_id", id).eq("year", cur.year).neq("team", teamTo).select("id");
+    if (e3) throw e3;
+    ordersRenamed = (moved ?? []).length;
+  }
+  await audit(ctx, "ministry.catalog", String(id), {
+    team: data.team, fields: Object.keys(patch),
+    ...("team" in patch ? { from: cur.team } : {}),
+    ...("kind" in patch ? { kind: data.kind } : {}),
+    ...(ordersRenamed ? { orders: ordersRenamed } : {}),
+  });
   // 걸러진 뒤의 값을 돌려준다 — 화면이 「내가 친 것」이 아니라 「실제로 저장된 것」을 보게
-  return { ok: true, id: data.id, team: data.team,
+  return { ok: true, id: data.id, team: data.team, appoint: data.kind === "appoint", ordersRenamed,
            sched: data.schedule_note, desc: data.desc_note, capacity: data.capacity_note,
            membersNote: data.members_note, leader: data.leader_note ?? "", truncated: cut,
            day: { sun: !!data.day_sun, fri: !!data.day_fri,
@@ -1023,7 +1086,8 @@ async function ministryCatalogSave(ctx: Ctx, b: any) {
            from: data.time_from || "", to: data.time_to || "" };
 }
 
-// 한 위원회 안에서 보이는 차례를 바꾼다(원문 1.8 그대로) — 팀 추가·삭제·이름은 여기서 하지 않는다.
+// 한 위원회 안에서 보이는 차례를 바꾼다(원문 1.8 그대로). 팀 이름·신청직/임명직은 위 ministryCatalogSave 가(2026-11-22),
+// 팀 추가·삭제와 위원회·묶음 이름 바꾸기는 아직 어디서도 하지 않는다.
 async function ministryCatalogOrder(ctx: Ctx, b: any) {
   const ids: number[] = Array.isArray(b.ids) ? b.ids.map(Number).filter((n: number) => n > 0) : [];
   if (!ids.length) return { ok: false, error: "순서를 바꿀 팀이 없습니다" };
@@ -1067,7 +1131,7 @@ async function ministryCatalogOrder(ctx: Ctx, b: any) {
 // 원문 1.5 — 종이 명단이 참조하는 잠금·상한 규칙만(isLocked·MINISTRY_LOCKED 는 ministryPaper 안에서
 // 쓰이지 않아 옮기지 않는다 — 원문 발견 사항과 같다).
 const MINISTRY_MAX = 3;
-const countsToCap = (st: string) => st !== "미채택" && st !== "취소";
+const countsToCap = (st: string) => orderIsLive(st);   // 미채택·취소는 자리를 세지 않는다(ministry.ts ORDER_NOT_LIVE)
 
 // 원문 1.3 ministryKeysToUsers → paperKeysToUsers. ⚠️ legacyNorm(NFC 로 바꾸지 않음)을 쓴다 —
 // 위 keysToUserIds(authz 담당자 대조용)는 NFC 로 맞추므로 여기서는 쓸 수 없다(paper.ts 머리 설명 참고).

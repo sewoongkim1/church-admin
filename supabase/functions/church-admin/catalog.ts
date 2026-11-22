@@ -154,3 +154,48 @@ export function ministryTimeIn(v: unknown, label: string): { v: string | null; e
   if (h > 23 || mi > 59) return { v: null, err: label + "이(가) 00:00~23:59 밖입니다" };
   return { v: String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0") };
 }
+
+// ============================================================================
+// 팀 이름·신청직/임명직 바꾸기(2026-11-22 — 이 날부터 2027 목록의 원본은 어드민이다.
+// 그 전까지는 「팀 추가·삭제·이름은 부서 확인 엑셀 → 시드」였다. 옛 성경암송 원문에는 없는 새 규칙)
+// ============================================================================
+
+// 이름 한 칸의 상한 — 이름·소속 한 칸(authz.parseIdentity · events-rules BE_FIELD_MAX)과 같은 40자.
+// 지금 시드의 가장 긴 팀 이름은 13자다. DB 에는 길이 제약이 없다(이 상한은 서버가 지킨다).
+export const CATALOG_TEAM_MAX = 40;
+
+// 앞뒤 공백을 걷고 가운데 여러 칸은 한 칸으로, 풀어 쓴 한글은 모아 쓴 꼴(NFC)로.
+// ⚠️ 꺾쇠는 받지 않는다 — 팀 이름은 꾸밈(ministryHtml)을 거치지 않는 맨 글자라, 어느 화면 하나라도 esc 를 빠뜨리면 태그가 된다.
+//    괄호는 받는다(「주일찬양(1부)」처럼 지금 이름에도 있다 · 팀 이름은 postgrest .in() 에 넣지 않는다).
+export function catalogTeamIn(v: unknown): { v: string; err?: undefined } | { v?: undefined; err: string } {
+  const s = typeof v === "string" ? v.normalize("NFC").replace(/\s+/g, " ").trim() : "";
+  if (!s) return { err: "팀 이름을 적어 주세요" };
+  const n = [...s].length;
+  if (n > CATALOG_TEAM_MAX) return { err: `팀 이름은 ${CATALOG_TEAM_MAX}자까지 적을 수 있습니다 (지금 ${n}자)` };
+  // deno-lint-ignore no-control-regex
+  if (/[<>\u0000-\u001f\u007f]/.test(s)) return { err: "팀 이름에 < > 나 보이지 않는 글자는 쓸 수 없습니다" };
+  return { v: s };
+}
+
+// 겹침을 볼 때의 열쇠 — 띄어쓰기·대소문자를 뺀다. 종이 명단 올리기(index.ts ministryPaper 의 flat)가
+// 팀을 이렇게 맞춰 찾으므로, 띄어쓰기만 다른 두 팀이 한 묶음에 있으면 그쪽에서 가려지지 않는다.
+export const catalogTeamKey = (s: unknown): string => String(s ?? "").normalize("NFC").replace(/\s+/g, "").toLowerCase();
+
+// 같은 해·같은 위원회·같은 묶음(others)에서 이름이 겹치는 다른 팀의 이름 — 없으면 null. 자기 자신(selfId)은 뺀다.
+export function catalogTeamClash(name: string, others: { id: number; team: string }[], selfId: number): string | null {
+  const k = catalogTeamKey(name);
+  const hit = others.find((o) => Number(o.id) !== Number(selfId) && catalogTeamKey(o.team) === k);
+  return hit ? hit.team : null;
+}
+
+// 신청직(apply) · 임명직(appoint) — DB 제약 ministry_catalog_kind_chk 와 같은 둘.
+export const CATALOG_KINDS = ["apply", "appoint"];
+export function catalogKindIn(v: unknown): { v: string; err?: undefined } | { v?: undefined; err: string } {
+  return typeof v === "string" && CATALOG_KINDS.includes(v) ? { v } : { err: "신청·임명 구분이 올바르지 않습니다" };
+}
+
+// 신청직 → 임명직으로 바꿀 때 그 팀(같은 해)에 살아 있는 신청서(ministry.ts orderIsLive)가 있으면 한 번 묻는다.
+// 확인 표시는 true 만 본다. 임명직 → 신청직은 묻지 않는다(성도님이 다시 신청할 수 있게 될 뿐이다).
+export function appointNeedsConfirm(curKind: string, nextKind: string, live: number, confirmed: unknown): boolean {
+  return curKind !== "appoint" && nextKind === "appoint" && live > 0 && confirmed !== true;
+}

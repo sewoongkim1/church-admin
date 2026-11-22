@@ -7,6 +7,10 @@ export const MINISTRY_STATUS = ["신청완료", "접수완료", "임명확정", 
 // 결정 뒤에도 연락·교적 대조에 쓰고, 신청 현황 「결정된 신청 번호 지우기」 단추나 결정 뒤 180일 자동 작업(SQL 007)이 지운다).
 // 번호 지우기 단추(index.ts ministryPhoneClear)도 이 목록을 쓴다.
 export const DECIDED = ["임명확정", "미채택", "취소"];
+// 살아 있는 신청서 — 취소·미채택이 아닌 것. 종이 명단의 3개 상한(index.ts countsToCap)과
+// 「사역팀 정보」에서 신청직 → 임명직으로 바꿀 때 묻는 신청서 수(2026-11-22)가 같은 목록을 쓴다.
+export const ORDER_NOT_LIVE = ["미채택", "취소"];
+export const orderIsLive = (st: unknown): boolean => !ORDER_NOT_LIVE.includes(String(st ?? ""));
 const NOTE_MAX = 500;
 
 export type StatusPatchResult =

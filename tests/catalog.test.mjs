@@ -81,3 +81,51 @@ test("ministryTimeIn — 'H:MM' 을 'HH:MM' 로, 빈 값은 null, 범위·꼴 �
   assert.deepEqual(ministryTimeIn("25:00", "시작 시각"), { v: null, err: "시작 시각이(가) 00:00~23:59 밖입니다" });
   assert.deepEqual(ministryTimeIn("오전", "시작 시각"), { v: null, err: "시작 시각은(는) 09:00 꼴로 넣어 주세요" });
 });
+
+// ── 팀 이름·신청직/임명직 바꾸기(2026-11-22 — 2027 목록의 원본이 어드민이 됐다) ──────────────
+import {
+  CATALOG_TEAM_MAX, catalogTeamIn, catalogTeamKey, catalogTeamClash, catalogKindIn, appointNeedsConfirm,
+} from "../supabase/functions/church-admin/catalog.ts";
+
+test("catalogTeamIn — 앞뒤 공백을 걷고 가운데 여러 칸은 한 칸으로 · NFC", () => {
+  assert.deepEqual(catalogTeamIn("  주차  안내 "), { v: "주차 안내" });
+  assert.deepEqual(catalogTeamIn("주일찬양(1부)"), { v: "주일찬양(1부)" });   // 괄호는 지금 이름에도 있다
+  assert.deepEqual(catalogTeamIn("각"), { v: "각" });            // 풀어 쓴 한글은 모아 쓴 꼴로
+});
+
+test("catalogTeamIn — 빈 값·글자가 아닌 값·너무 긴 값·꺾쇠는 한국어 까닭과 함께 거절", () => {
+  assert.equal(CATALOG_TEAM_MAX, 40);
+  assert.deepEqual(catalogTeamIn("   "), { err: "팀 이름을 적어 주세요" });
+  assert.deepEqual(catalogTeamIn(undefined), { err: "팀 이름을 적어 주세요" });
+  assert.deepEqual(catalogTeamIn(123), { err: "팀 이름을 적어 주세요" });
+  assert.deepEqual(catalogTeamIn("가".repeat(40)), { v: "가".repeat(40) });
+  assert.deepEqual(catalogTeamIn("가".repeat(41)), { err: "팀 이름은 40자까지 적을 수 있습니다 (지금 41자)" });
+  assert.deepEqual(catalogTeamIn("<b>주차</b>"), { err: "팀 이름에 < > 나 보이지 않는 글자는 쓸 수 없습니다" });
+  assert.deepEqual(catalogTeamIn("주차\u0000"), { err: "팀 이름에 < > 나 보이지 않는 글자는 쓸 수 없습니다" });
+});
+
+test("catalogTeamClash — 같은 묶음의 다른 팀과 띄어쓰기·대소문자만 달라도 겹침 · 자기 자신은 빼고", () => {
+  const others = [{ id: 1, team: "주차 안내" }, { id: 2, team: "AV팀" }, { id: 3, team: "새가족" }];
+  assert.equal(catalogTeamKey(" 주차 안내 "), "주차안내");
+  assert.equal(catalogTeamClash("주차안내", others, 9), "주차 안내");
+  assert.equal(catalogTeamClash("av 팀", others, 9), "AV팀");
+  assert.equal(catalogTeamClash("새가족", others, 3), null);         // 자기 이름 그대로 저장
+  assert.equal(catalogTeamClash("새 가족", others, 3), null);        // 자기 이름의 띄어쓰기만 고침
+  assert.equal(catalogTeamClash("환영", others, 9), null);
+});
+
+test("catalogKindIn — apply·appoint 둘만", () => {
+  assert.deepEqual(catalogKindIn("apply"), { v: "apply" });
+  assert.deepEqual(catalogKindIn("appoint"), { v: "appoint" });
+  assert.deepEqual(catalogKindIn("임명"), { err: "신청·임명 구분이 올바르지 않습니다" });
+  assert.deepEqual(catalogKindIn(undefined), { err: "신청·임명 구분이 올바르지 않습니다" });
+});
+
+test("appointNeedsConfirm — 신청직 → 임명직이고 살아 있는 신청서가 있을 때만, 확인 표시(true)가 없으면 묻는다", () => {
+  assert.equal(appointNeedsConfirm("apply", "appoint", 2, undefined), true);
+  assert.equal(appointNeedsConfirm("apply", "appoint", 2, "yes"), true);     // true 만 확인으로 본다
+  assert.equal(appointNeedsConfirm("apply", "appoint", 2, true), false);
+  assert.equal(appointNeedsConfirm("apply", "appoint", 0, undefined), false);
+  assert.equal(appointNeedsConfirm("appoint", "apply", 5, undefined), false);  // 되돌리기는 묻지 않는다
+  assert.equal(appointNeedsConfirm("appoint", "appoint", 5, undefined), false); // 이미 임명직
+});
