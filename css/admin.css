@@ -564,6 +564,9 @@ a.mn-tel.sm{padding:2px 8px}
 .mc-prev{font-size:13px;color:#6b7280;background:#f7f8fa;border-radius:7px;padding:8px 10px;line-height:1.6}
 .mc-none{color:#b0b8c6}
 .mc-note{font-size:13px;color:var(--gray)}
+/* 받는 방법 단추(신청으로 받음 / 임명직(지명) · 2026-11-22) — .seg 의 아래 여백은 .mc-in 의 gap 이 대신한다 */
+.mc-in .mc-kind{margin:0}
+.mc-in>.mc-hint{margin-top:-5px}
 /* 「② 언제」 상자 — 요일 · 주기 · 주일 시각 */
 .mc-when{display:flex;flex-direction:column;gap:6px;background:#f7f9fd;border:1px solid #e6ecf6;
   border-radius:8px;padding:9px 10px}

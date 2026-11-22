@@ -378,3 +378,12 @@ test("봉사 당번 기록 — detail 줄은 번호·날짜·수만(서버 duty-
   assert.equal(T("duty.sign.askclear", { signup: 501 }), "지원 #501");
   assert.equal(T("duty.export", { from: "2026-10-12", to: "2026-12-07", count: 31 }), "2026-10-12 ~ 2026-12-07 · 31줄");
 });
+
+test("바꾼 기록 — 사역팀 정보: 이름 바꿈(옛 이름 → 새 이름)·받는 방법·신청서 이름 맞춤(2026-11-22)", () => {
+  const row = (detail) => ({ action: "ministry.catalog", detail });
+  assert.equal(detailText(row({ team: "주차", fields: ["desc_note"] })), "주차 · desc_note");
+  assert.equal(detailText(row({ team: "주차 안내", from: "주차", fields: ["team"], orders: 2 })),
+    "주차 → 주차 안내 · team · 신청서 2건 이름 맞춤");
+  assert.equal(detailText(row({ team: "주차", fields: ["kind"], kind: "appoint" })), "주차 · kind · 임명직으로");
+  assert.equal(detailText(row({ team: "주차", fields: ["kind"], kind: "apply" })), "주차 · kind · 신청직으로");
+});

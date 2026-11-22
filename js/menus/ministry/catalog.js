@@ -18,8 +18,13 @@
 //      단추에 초점이 있을 때 Enter 는 옛 시각 칸처럼 **저장**이다(다른 칸의 「엔터로도 저장」과 같게 · 2바퀴 지적).
 //      고르개가 열려 있는 동안의 Enter 는 고르개 몫이다 — 고르개는 body 에 붙어 이 화면(el)의 keydown 에 안 온다.
 //      고른 뒤 말없이 저장하지 않는다.
+//   ⑥ 2026-11-22 — 이 날부터 2027 목록의 원본은 어드민이다(그 전에는 「팀 추가·삭제·이름은 부서 확인 엑셀 → 시드」).
+//      고치기에서 **팀 이름**과 **받는 방법(신청으로 받음 / 임명직(지명))**을 바꾸고, 임명직 팀도 설명 칸이 모두 열린다.
+//      신청직 → 임명직인데 그 팀에 살아 있는 신청서가 있으면 서버가 needConfirm 으로 돌려주고, 여기서 dialog 로 한 번 더 물어
+//      confirmAppoint:true 를 붙여 다시 보낸다. 팀 추가·삭제와 위원회·묶음 이름 바꾸기는 아직 없다.
 import { esc, toast, dialog, busy, errorText } from "../../core/ui.js";
-import { MC_DAYS, MC_FREQS, MC_WHEN_KEYS, mcHasWhen, mcEmpty, mcHit, mcBrs, tabsHtml, cardHtml, mcTimeText, mcTimeAria } from "./catalog-ui.js";
+import { MC_DAYS, MC_FREQS, MC_WHEN_KEYS, mcHasWhen, mcEmpty, mcHit, mcBrs, tabsHtml, cardHtml, mcTimeText, mcTimeAria,
+  mcIdentityPatch, mcAppointConfirmText } from "./catalog-ui.js";
 import { pickTime, shiftTime } from "../../core/picker.js";
 
 const TITLE = `<h2 class="page-title">🗂️ 사역팀 정보</h2>`;
@@ -36,8 +41,11 @@ const errMsg = (d) => esc(d?.error && !/^[a-z-]+$/.test(d.error) ? d.error : err
 
 // 서버 목록 한 줄 → 화면이 다루는 모양. ⚠️ members 는 membersNote(관리자가 직접 넣은 원본)다 —
 // x.members(접수완료 자동 명단이 섞인 합본)를 담으면 저장할 때 자동 명단이 굳어 중복된다(원문 체크리스트 9).
+// team·kind 는 칸에 친 값(syncInputs 가 고친다), orig 는 마지막으로 서버에서 받은 값 — 저장 때 둘을 견줘 바뀐 것만 보낸다.
+// appoint 는 저장된 값만 따른다(지명 표·「설명 필요」 집계가 아직 저장 안 한 고르기에 흔들리지 않게).
 const toRow = (x) => ({
   id: x.id, committee: x.committee, group: x.group || "", team: x.team, appoint: !!x.appoint,
+  kind: x.appoint ? "appoint" : "apply", orig: { team: x.team, kind: x.appoint ? "appoint" : "apply" },
   sched: x.sched || "", desc: x.desc || "", capacity: x.capacity || "",
   members: x.membersNote || "", leader: x.leader || "",
   sun: !!(x.day && x.day.sun), fri: !!(x.day && x.day.fri), sat: !!(x.day && x.day.sat), week: !!(x.day && x.day.week),
@@ -85,8 +93,9 @@ export async function render(el, { call }) {
           비워 두면 「정해진 날 없음 · 때마다 다름」으로 보입니다(목록에서 사라지지는 않습니다).<br>
           팀을 눌러 <b>고치기</b>를 누르면 입력칸이 열리고, ▲▼로 <b>같은 부서 안의 차례</b>를 바꿉니다
           — 부서를 하나 고르고 찾기·「비어 있는 것만」을 끈 상태에서만 나옵니다.
-          ⚠️ 팀을 <b>더하거나 지우거나 이름을 바꾸는 것은 부서 확인 엑셀</b>에서 합니다 —
-          여기서 만들면 다음에 목록을 다시 심을 때 지워집니다.<br>
+          <b>팀 이름</b>과 <b>받는 방법</b>(신청으로 받음 / 임명직(지명))도 고치기에서 바꿉니다 —
+          2027 목록은 이제 이 화면이 원본입니다(2026-11-22). 이름을 바꾸면 올해 이 팀에 낸 신청서의 팀 이름도 함께 바뀝니다.
+          팀을 더하거나 지우는 것, 부서·묶음 이름 바꾸기는 아직 여기서 할 수 없습니다.<br>
           <span class="mc-tags">꾸밈을 넣을 수 있습니다 —
             <code>&lt;b&gt;굵게&lt;/b&gt;</code>
             <code>&lt;span style="color:#c0392b"&gt;색&lt;/span&gt;</code>
@@ -202,7 +211,8 @@ export async function render(el, { call }) {
     toast(`차례를 저장했습니다 (${d.n}팀)`);
   }
 
-  async function save(id) {
+  // confirmAppoint — 신청직 → 임명직인데 신청서가 있어 서버가 needConfirm 으로 돌려준 뒤, 담당자가 「임명직으로 바꾸기」를 누른 저장
+  async function save(id, confirmAppoint = false) {
     const r = rows.find((x) => x.id === id);
     const box = el.querySelector(`[data-row="${id}"]`);
     if (!r || !box) return;
@@ -213,17 +223,30 @@ export async function render(el, { call }) {
       members: mcBrs(get("members")), leader: get("leader").trim(), from: get("from").trim(), to: get("to").trim(),
     };
     MC_WHEN_KEYS.forEach((k) => { next[k] = ck(k); });
+    const ident = mcIdentityPatch(r.orig, get("team"), get("kind"));
     const d = await busy(el, () => call("ministryCatalogSave", {
-      id,
+      id, ...ident, ...(confirmAppoint ? { confirmAppoint: true } : {}),
       schedule_note: next.sched, desc_note: next.desc, capacity_note: next.capacity,
       members_note: next.members, leader_note: next.leader,
       day_sun: next.sun, day_fri: next.fri, day_sat: next.sat, day_week: next.week,
       freq_weekly: next.weekly, freq_biweekly: next.biweekly, freq_monthly: next.monthly, freq_adhoc: next.adhoc,
       time_from: next.from, time_to: next.to,
     }));
+    // 신청서가 있어 임명직으로 바로 바꾸지 않았다 — 아무 칸도 저장되지 않은 상태다. 한 번 더 묻고 확인 표시를 붙여 다시.
+    if (!d.ok && d.needConfirm && !confirmAppoint) {
+      const go = await dialog({ title: "🔒 임명직으로 바꿀까요?", text: mcAppointConfirmText(Number(d.count) || 0),
+        ok: "임명직으로 바꾸기", cancel: "그대로 두기", danger: true });
+      if (go && el.isConnected) return save(id, true);
+      return;
+    }
     if (!d.ok) { dialog({ title: "⚠️ 저장하지 못했습니다", html: errMsg(d), ok: "확인", cancel: null, danger: true }); return; }
     Object.assign(r, next);
     r._d = false;
+    // 이름·받는 방법은 서버가 다듬어 저장한 값으로(앞뒤 공백·가운데 여러 칸)
+    if (typeof d.team === "string") r.team = d.team;
+    if (typeof d.appoint === "boolean") r.appoint = d.appoint;
+    r.kind = r.appoint ? "appoint" : "apply";
+    r.orig = { team: r.team, kind: r.kind };
     // 걸러진 뒤의 값 · 주일을 끄면 비워진 시각으로 맞춘다(화면이 「내가 친 것」이 아니라 「실제」를 보게)
     if (d.day) {
       r.sun = !!d.day.sun; r.fri = !!d.day.fri; r.sat = !!d.day.sat; r.week = !!d.day.week;
@@ -235,7 +258,7 @@ export async function render(el, { call }) {
     if (d.membersNote !== undefined) r.members = d.membersNote;
     if (d.leader !== undefined) r.leader = d.leader;
     draw();
-    toast(`${r.team || ""} 저장했습니다`);
+    toast(`${r.team || ""} 저장했습니다` + (d.ordersRenamed ? ` · 신청서 ${d.ordersRenamed}건도 새 이름으로` : ""));
     // ⚠️ 넘치면 서버가 말없이 자른다 — 그대로 두면 넣은 글이 조용히 사라진다(체크리스트 7)
     if (d.truncated && d.truncated.length) {
       dialog({ title: "✂️ 글이 길어 잘렸습니다", ok: "확인", cancel: null, danger: true,
@@ -254,6 +277,22 @@ export async function render(el, { call }) {
   };
 
   el.addEventListener("click", async (e) => {
+    // 받는 방법 단추 — 옆 hidden 칸만 바꾼다. 다시 그리지 않는다(치던 글 유실 방지 — 주일 끄기와 같은 규칙)
+    const kBtn = e.target.closest(".mc-kind [data-kind]");
+    if (kBtn) {
+      const box = kBtn.closest(".mc-in");
+      const hid = box?.querySelector(`input[data-f="kind"]`);
+      if (!hid) return;
+      hid.value = kBtn.dataset.kind;
+      box.querySelectorAll(".mc-kind [data-kind]").forEach((b) => {
+        const on = b.dataset.kind === hid.value;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      const note = box.querySelector("[data-kind-note]");
+      if (note) note.hidden = hid.value !== "appoint";
+      return;
+    }
     const tBtn = e.target.closest("[data-time]");
     if (tBtn) {
       const k = tBtn.dataset.time;

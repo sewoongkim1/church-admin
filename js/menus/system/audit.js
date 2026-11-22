@@ -146,7 +146,9 @@ export function detailText(r) {
   if (r.action.startsWith("register")) return [d.gu, d.mok, d.bu, d.grade].filter(Boolean).join(" ");
   if (r.action === "ministry.status") return `${d.name || ""} · ${d.team || ""} · ${d.before || ""} → ${d.after || ""}${d.note ? " · 사유: " + d.note : ""}`;
   if (r.action === "ministry.delete") return `${d.name || ""} · ${d.who || ""} · ${d.committee || ""} ${d.team || ""} (${d.status || ""})`;
-  if (r.action === "ministry.catalog") return `${d.team || ""} · ${(d.fields || []).join(", ")}`;
+  // 2026-11-22 — 이름을 바꾸면 from(옛 이름) · 받는 방법을 바꾸면 kind · 같은 해 신청서 이름을 맞췄으면 orders(건수)
+  if (r.action === "ministry.catalog") return `${d.from ? d.from + " → " : ""}${d.team || ""} · ${(d.fields || []).join(", ")}` +
+    (d.kind ? (d.kind === "appoint" ? " · 임명직으로" : " · 신청직으로") : "") + (d.orders ? ` · 신청서 ${d.orders}건 이름 맞춤` : "");
   if (r.action === "ministry.order") return `${(d.ids || []).length}팀`;
   if (r.action === "ministry.paper") return `저장 ${d.saved} · 새 계정 ${d.created} · 그대로 ${d.same} · 오류 ${d.errors}`;
   if (r.action === "ministry.tester") return [d.op === "add" ? "더함" : "뺌", d.name, d.who].filter(Boolean).join(" · ");

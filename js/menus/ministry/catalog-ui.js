@@ -75,10 +75,40 @@ export function tabsHtml(rows, pick) {
   return allBtn + rest;
 }
 
-// 고치는 폼 — 펼친 팀 하나에만 그린다
+// 받는 방법 — 신청직(apply) · 임명직(appoint)(2026-11-22 — 이 날부터 2027 목록의 원본은 어드민이다).
+// 고른 값은 옆 hidden 칸(data-f="kind")에 — 저장(save)·syncInputs 가 다른 칸처럼 [data-f].value 로 읽는다(시각 단추와 같은 꼴).
+// <select> 대신 .seg 단추 둘(📋 회차·명단 row-form.js 의 구분 단추와 같다 — 폰에서 시스템 창이 뜨지 않게).
+export const MC_KINDS = [["apply", "신청으로 받음"], ["appoint", "임명직(지명)"]];
+const kindSeg = (r) => {
+  const k = r.kind === "appoint" ? "appoint" : "apply";
+  return `<input type="hidden" data-f="kind" data-id="${r.id}" value="${k}">` +
+    `<div class="seg mc-kind" role="group" aria-label="받는 방법">${MC_KINDS.map(([v, t]) =>
+      `<button type="button" data-kind="${v}" data-id="${r.id}" class="${v === k ? "on" : ""}" aria-pressed="${v === k}">${esc(t)}</button>`).join("")}</div>` +
+    `<div class="mc-note" data-kind-note="${r.id}"${k === "appoint" ? "" : " hidden"}>지명 자리라 성도님이 신청할 수 없습니다 —
+      아래 설명은 성도님 화면 「자세히」에 그대로 보입니다(비어 있어도 됩니다).</div>`;
+};
+
+// 화면이 불러온 값(orig)과 다를 때만 팀 이름(team)·받는 방법(kind)을 보낸다 — 서버는 보내온 칸만 고친다.
+// 이름은 앞뒤 공백만 걷어 견준다(나머지 다듬기·겹침 확인은 서버 catalogTeamIn·catalogTeamClash). 모르는 kind 는 보내지 않는다.
+export function mcIdentityPatch(orig, team, kind) {
+  const out = {};
+  const t = String(team ?? "").trim();
+  if (t !== String(orig?.team ?? "")) out.team = t;
+  if ((kind === "apply" || kind === "appoint") && kind !== orig?.kind) out.kind = kind;
+  return out;
+}
+
+// 신청직 → 임명직인데 살아 있는 신청서가 있을 때(서버 needConfirm) 담당자에게 묻는 말
+export const mcAppointConfirmText = (n) =>
+  `이 팀에 신청서 ${n}건이 있습니다. 임명직으로 바꿔도 낸 신청은 그대로 남고, 성도님은 이 팀을 더 신청할 수 없습니다.`;
+
+// 고치는 폼 — 펼친 팀 하나에만 그린다. 임명직도 신청직과 같은 칸이 모두 열린다(2026-11-22 —
+// 성도님 앱은 임명직 팀도 「자세히」에서 설명 줄을 그대로 보여 준다). 「설명 필요」 집계에는 여전히 신청직만 센다(mcEmpty).
 export function formHtml(r) {
-  if (r.appoint) return `<div class="mc-note">지명 자리라 성도님이 고르지 않습니다 — 설명이 없어도 됩니다.</div>`;
   return `<div class="mc-in">
+    <label>팀 이름<input type="text" data-f="team" data-id="${r.id}" value="${esc(r.team)}" maxlength="40" autocomplete="off"></label>
+    <span class="mc-hint">바꾸면 올해 이 팀에 낸 신청서의 팀 이름도 함께 바뀝니다 · 지난 해 사역 이력은 그대로입니다</span>
+    ${kindSeg(r)}
     <label>시간·요일<input type="text" data-f="sched" data-id="${r.id}"
       value="${esc(r.sched)}" placeholder="예) 매주 화 오전 10시"></label>
     <div class="mc-when">
@@ -120,6 +150,7 @@ export function formHtml(r) {
 export function readHtml(r, { canOrder, isFirst, isLast }) {
   const when = mcWhenText(r);
   return `<div class="mc-open">
+      ${mcLine("받는 방법", r.appoint ? "임명직(지명) — 성도님이 신청할 수 없습니다" : "신청으로 받음")}
       ${mcLine("언제", r.sched || (when ? esc(when) : ""), "비어 있음 — 「때마다 다름」으로 보입니다")}
       ${mcLine("찾기 칸", when ? esc(when) : "", "비어 있음 — 성도님 필터에 안 걸립니다")}
       ${mcLine("하는 일", r.desc, "비어 있음 — 이름만 보입니다")}
