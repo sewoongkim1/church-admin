@@ -15,9 +15,11 @@
 //   가족 보기 중에는 가족 차례(familyOrder)라 정렬을 감춘다(끝나면 원래 정렬로 — 가족 보기가 정렬을 지우지 않는다).
 import { esc, toast, dialog, busy, errorText } from "../../core/ui.js";
 import { sourceLine, affText, csvText, searchPayload, initialOf, exportName, pageInfo, familyOrder,
-  FILTER_KEYS, pickSummary, filterChoices, sameSet, nextSort, sortMark, SORTS } from "./people-logic.js";
+  FILTER_KEYS, pickSummary, filterChoices, sameSet, nextSort, sortMark, SORTS, posText } from "./people-logic.js";
 import { personDetailHtml } from "./person-detail.js";
 import { pickMany } from "../../core/picker.js";
+// 직분은 🤖 성도 묻기와 같은 단계 고르기(2026-11-28)
+import { pickSummary as posSummary, pickedView, picksToSend } from "./ask-logic.js";
 // 「자세히」 창의 사역·성경필사 탭(2026-10-01) — 손잡이는 person-tabs.js · 마지막 창이 보던 탭(detailTab)은 person-popup.js 도 쓴다
 import { bindPersonTabs, detailTab } from "./person-tabs.js";
 export { detailTab } from "./person-tabs.js";
@@ -31,11 +33,11 @@ const TITLE = aTitle("search", "교인 찾기");
 const OPENING_NOTE = "앞 창을 여는 중이에요 — 잠시 뒤 다시 눌러 주세요";
 // 찾기 조건은 메뉴를 옮겨 다녀도 남는다(임명현황과 같게) — 정렬(sort·dir)도. household = 가족 보기(세대주 교인ID)
 // ⚠️ 거르기 배열은 늘 새 배열로 바꿔 넣는다(push 금지) — blank() 가 매번 새 배열을 만들지만 사본끼리 섞이지 않게.
-const blank = () => ({ q: "", mok1: [], kind2: [], kind3: [], position: [], noPhoto: false, page: 0, household: null, householdName: "",
+const blank = () => ({ q: "", mok1: [], kind2: [], kind3: [], posPick: [], noPhoto: false, page: 0, household: null, householdName: "",
   sort: "name", dir: "asc" });
 let state = blank();
 let choices = null;   // 고를 목록 [값, 인원] — 교인 현황(peopleStats)에서 한 번 받는다
-const PICKS = [["mok1", "교구"], ["kind2", "구분"], ["kind3", "출석"], ["position", "직분"]];
+const PICKS = [["mok1", "교구"], ["kind2", "구분"], ["kind3", "출석"], ["posPick", "직분"]];
 // 자세히 창을 여는 중이거나 떠 있는 동안 true — Enter 두 번·더블클릭에 창이 겹쳐 뜨고 「교인 보기」 기록이
 // 부풀려지던 것(서버는 peoplePerson 을 부를 때마다 people.view 를 남긴다 · 2026-09-29 최종 검토)
 let opening = false;
@@ -49,7 +51,7 @@ const telHtml = (phone) => {
   return d ? `<a class="pp-tel" href="tel:${d}">${lineSvg("phone", "pp-tel-i")}${esc(phone)}</a>` : `<span class="muted">번호 없음</span>`;
 };
 const ageText = (p) => [p.gender, p.age != null && p.age !== "" ? `${p.age}세` : ""].filter(Boolean).join(" · ");
-const posHtml = (p) => (p.position ? `<em class="mn-pos">${esc(p.position)}</em>` : "");
+const posHtml = (p) => (posText(p) ? `<em class="mn-pos">${esc(posText(p))}</em>` : "");
 
 // 가족 보기일 때만 관계(본인·처·아들1 …)를 붙인다
 const relHtml = (p) => (state.household && p.household_rel ? `<span class="pp-rel">${esc(p.household_rel)}</span>` : "");
@@ -195,10 +197,11 @@ export async function render(el, { call, query }) {
   const pickBtn = (k) => el.querySelector(`.pp-pick-b[data-pick="${k}"]`);
   const labelOf = (k) => PICKS.find(([x]) => x === k)[1];
   function syncPick(key) {
-    const b = pickBtn(key), on = state[key];
-    b.classList.toggle("on", on.length > 0);
-    b.querySelector(".pp-pick-v").textContent = pickSummary(on);
-    b.setAttribute("aria-label", `${labelOf(key)}, ${on.length ? on.join(", ") : "전체"} — 여러 개 고르기`);
+    const b = pickBtn(key), pos = key === "posPick";
+    const view = pos ? pickedView(state.posPick, choices.posPick) : { send: state[key], show: state[key] };
+    b.classList.toggle("on", view.send.length > 0);
+    b.querySelector(".pp-pick-v").textContent = pos ? posSummary(state.posPick, choices.posPick) : pickSummary(state[key]);
+    b.setAttribute("aria-label", `${labelOf(key)}, ${view.show.length ? view.show.join(", ") : "전체"} — 여러 개 고르기`);
   }
   const syncFilters = () => {
     FILTER_KEYS.forEach(syncPick);
@@ -208,11 +211,15 @@ export async function render(el, { call, query }) {
   async function openPick(b) {
     const key = b.dataset.pick;
     const before = [...state[key]];
-    const got = await pickMany({ anchor: b, title: `${labelOf(key)} — 여러 개 고르기`, values: before,
-      options: (choices[key] || []).map(([v, n]) => ({ value: v, label: v, hint: `${Number(n || 0).toLocaleString("ko-KR")}명` })) });
+    const pos = key === "posPick";
+    const got = await pickMany({ anchor: b, title: `${labelOf(key)} — 여러 개 고르기`, values: before, allBtn: pos,
+      options: pos ? choices.posPick
+        : (choices[key] || []).map(([v, n]) => ({ value: v, label: v, hint: `${Number(n || 0).toLocaleString("ko-KR")}명` })) });
     if (got === null || !el.isConnected || sameSet(before, got)) return;
     state[key] = [...got];     // 늘 새 배열(blank() 머리 주석)
     syncPick(key);
+    // 직분은 서버로 가는 값이 같으면(「모두」 ↔ 안 고름) 다시 찾지 않는다
+    if (pos && sameSet(picksToSend(before, choices.posPick), picksToSend(got, choices.posPick))) return;
     // 고르개가 닫히며 초점을 이 단추로 돌려주지만, 다시 찾는 동안 busy 가 단추를 잠가 초점이 body 로 빠진다 —
     // 다 찾은 뒤 이 단추로 되돌린다(정렬 머리와 같은 방식)
     await search();
@@ -257,7 +264,8 @@ export async function render(el, { call, query }) {
 
   async function load() {
     // 사본 — 기다리는 동안 판에서 고친 것이 섞이지 않게. 가족 보기는 가족 차례로 그리므로 서버 정렬은 기본으로(기록도 깨끗이)
-    const sent = searchPayload(state.household ? { ...state, sort: "name", dir: "asc" } : state);
+    const cur = { ...state, posPick: picksToSend(state.posPick, choices.posPick) };
+    const sent = searchPayload(state.household ? { ...cur, sort: "name", dir: "asc" } : cur);
     const r = await busy(el, () => call("peopleSearch", sent));
     if (!r.ok) {
       // 실패한 조건의 옛 명수·가족 보기 줄·앞/다음 단추가 그대로 남으면 사실과 다르다 — 함께 지운다.

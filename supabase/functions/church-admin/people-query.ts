@@ -1,5 +1,6 @@
 // 교인명부 — 찾기 조건 풀기 · 현황 세기(순수 함수 · 2026-09-29). authz.ts 와 같은 제약.
 import { MATCH_GU } from "./people-match.ts";
+import { PICK_MAX, pickPerson, pickedPosition, positionOptions } from "./ask-people.ts";
 
 export const PAGE_SIZE = 50;    // 목록 한 쪽
 export const PHOTO_TTL = 600;   // 사진 주소 만료(초) — 새어 나가도 10분 뒤 닫힌다
@@ -15,6 +16,8 @@ export type Dir = "asc" | "desc";
 
 export type Search = {
   name: string; tail: string; mok1: string[]; kind2: string[]; kind3: string[]; position: string[]; noPhoto: boolean;
+  // 직분 고르기(2026-11-28) — 성도 묻기와 같은 값(「장로 전체」 꼴 또는 세부 직분). 화면은 이것을 보낸다(position 은 옛 화면 몫).
+  posPick: string[];
   household: number | null;   // 가족 보기 — 신앙세대주의 교인ID
   page: number;
   sort: SortKey; dir: Dir;
@@ -25,20 +28,20 @@ const clean = (s: unknown, max = 20): string => String(s ?? "").normalize("NFC")
 // 거르기 값 목록 — 문자열 하나(옛 화면)는 한 칸짜리로. 값마다 NFC·trim·20자, 빈 값·겹침은 뺀다.
 // ⚠️ supabase-js .in() 은 , ( ) 는 따옴표로 싸 주지만 " 와 \ 는 이스케이프하지 않는다 — 그런 값은 받지 않는다.
 //    괄호가 든 값(「청년(대예배출석)」)은 실제로 있으니 받아야 한다.
-function cleanList(v: unknown): string[] | null {
+function cleanList(v: unknown, max = FILTER_MAX, len = 20): string[] | null {
   if (v === undefined || v === null) return [];
   const raw = typeof v === "string" ? [v] : Array.isArray(v) ? v : null;
-  if (!raw || raw.length > FILTER_MAX * 4) return null;   // 겹침·빈 값을 감안해도 이보다 길 까닭이 없다 — 훑지 않고 막는다
+  if (!raw || raw.length > max * 4) return null;   // 겹침·빈 값을 감안해도 이보다 길 까닭이 없다 — 훑지 않고 막는다
   const out = new Set<string>();
   for (const x of raw) {
     if (x === null || x === undefined) continue;
     if (typeof x !== "string") return null;
     const t = x.normalize("NFC");
     if (t.includes('"') || t.includes("\\")) return null;
-    const c = clean(t);
+    const c = clean(t, len);
     if (!c) continue;
     out.add(c);
-    if (out.size > FILTER_MAX) return null;               // 한도를 넘는 즉시 멈춘다
+    if (out.size > max) return null;                      // 한도를 넘는 즉시 멈춘다
   }
   return [...out];
 }
@@ -70,8 +73,32 @@ export function parseSearch(b: any): { ok: true; s: Search } | { ok: false; erro
     if (!list) return { ok: false, error: "invalid" };
     f[k] = list;
   }
+  const posPick = cleanList(b?.posPick, PICK_MAX, 80);
+  if (!posPick) return { ok: false, error: "invalid" };
   return { ok: true, s: { name, tail, mok1: f.mok1, kind2: f.kind2, kind3: f.kind3, position: f.position,
-    noPhoto: b?.noPhoto === true, household, page, sort, dir } };
+    posPick, noPhoto: b?.noPhoto === true, household, page, sort, dir } };
+}
+
+// 직분 고르기 → supabase-js .or() 식. pairs = 명부에 있는 (position, position_detail) 줄(겹쳐도 된다).
+//   고른 값에 드는 짝만 고른다(규칙은 성도 묻기와 같은 pickedPosition). 한 직분의 짝이 모두 들면 position 하나로 줄인다.
+//   맞는 짝이 하나도 없으면 null — 부르는 쪽은 「아무도 없음」으로 거른다(거르지 않으면 모두가 나온다).
+const quoted = (v: string) => `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+export function posPickFilter(pairs: any[], picks: string[]): string | null {
+  const by = new Map<string, Map<string, boolean>>();   // position → position_detail → 드는가
+  for (const r of pairs) {
+    const p = String(r?.position ?? ""), d = String(r?.position_detail ?? "");
+    if (!by.has(p)) by.set(p, new Map());
+    by.get(p)!.set(d, pickedPosition(picks, pickPerson(r)));
+  }
+  const whole: string[] = [], parts: string[] = [];
+  for (const [p, details] of by) {
+    const hit = [...details].filter(([, on]) => on).map(([d]) => d);
+    if (!hit.length) continue;
+    if (hit.length === details.size) whole.push(p);
+    else parts.push(`and(position.eq.${quoted(p)},position_detail.in.(${hit.map(quoted).join(",")}))`);
+  }
+  if (whole.length) parts.unshift(`position.in.(${whole.map(quoted).join(",")})`);
+  return parts.length ? parts.join(",") : null;
 }
 
 // 정렬 차례 — [칸, 옵션] 목록(supabase-js .order 에 그대로). 쪽 넘기기·내려받기가 같은 것을 쓴다.
@@ -95,6 +122,7 @@ export function sortOrder(s: Search): Order[] {
 export function searchDetail(s: Search): Record<string, string[] | string | boolean> {
   const out: Record<string, string[] | string | boolean> = {};
   for (const k of FILTER_KEYS) if (s[k].length) out[k] = [...s[k]];
+  if (s.posPick.length) out.posPick = [...s.posPick];
   if (s.noPhoto) out.noPhoto = true;
   if (s.household) out.household = String(s.household);
   if (s.sort !== "name" || s.dir !== "asc") { out.sort = s.sort; out.dir = s.dir; }   // 기본 정렬은 남기지 않는다
@@ -220,6 +248,7 @@ export function statsOf(rows: any[]) {
     noPhoto: rows.filter((r) => !r.has_photo).length,
     households: new Set(rows.map((r) => r.household_id).filter(Boolean)).size,   // 신앙세대주 교인ID 기준
     gu, kind2, kind3, position,
+    posPick: positionOptions(rows.map(pickPerson)),   // 🔎 교인 찾기 직분 고르기(성도 묻기와 같은 목록)
     school: countBy(rows.filter((r) => r.school_dept), (r) => r.school_dept),
     age,
     options: { mok1: gu.map((g) => g.gu).filter((g) => g !== "(목장 없음)"), kind2: keys(kind2), kind3: keys(kind3), position: keys(position) },

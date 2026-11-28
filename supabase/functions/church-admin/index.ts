@@ -14,7 +14,7 @@ import { ministryFreqOf, ministryHtml, ministryMemberLine, ministryTimeIn, MINIS
   appointNeedsConfirm, catalogKindIn, catalogTeamClash, catalogTeamIn } from "./catalog.ts";
 import { appIdentityKey, legacyNorm, ministryPaperKeys, ministryPaperOne, paperName, paperTeamAmbiguous, paperTeamCands, PAPER_MAX_ROWS } from "./paper.ts";
 import { applicantFromPaper, applicantFromWho, churchFor, churchPositionFor, lookupKeys, toCand, type Cand } from "./people-match.ts";
-import { parseSearch, searchDetail, sortOrder, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_KEYS, type Search } from "./people-query.ts";
+import { parseSearch, searchDetail, sortOrder, statsOf, posPickFilter, PAGE_SIZE, PHOTO_TTL, FILTER_KEYS, type Search } from "./people-query.ts";
 // 성경필사(암송)(Task 5) — 기존 import 줄은 고치지 않고 새 줄로 더한다. Task 6~8 은 여기 든 이름을 다시 들이지 않는다(두 번 선언 = 배포 실패).
 import { applicantFromSignup, nameKey, type Church } from "./people-match.ts";
 import { BE_BAD_CHARS, BE_FIELD_MAX, EVT_ID_RE, evtListable, isEligEvent, kstToday } from "./events-rules.ts";
@@ -1341,7 +1341,7 @@ async function ministryPaper(ctx: Ctx, b: any, save: boolean) {
 // ⚠️ 찾기·보기·내려받기는 admin_audit 에 남긴다(people.*). 현황은 숫자만이라 남기지 않는다.
 // ⚠️ 사진은 비공개 칸 — 10분짜리 서명 주소만 준다. 목록은 그 쪽 사람 것만 만든다.
 const PEOPLE_BUCKET = "church-people-photos";
-const PEOPLE_LIST_COLS = "person_id,name,position,gender,age,mok1,mok3,school_dept,kind2,phone1,has_photo,household_id,household_rel";
+const PEOPLE_LIST_COLS = "person_id,name,position,position_detail,gender,age,mok1,mok3,school_dept,kind2,phone1,has_photo,household_id,household_rel";
 const PEOPLE_ALL_COLS = "person_id,name,position,position_detail,gender,birth,lunar,age,spouse,spouse_position," +
   "household_head,household_rel,household_id,kind1,kind2,kind3,registered,reg_type,phone1,phone2,guide,email," +
   "mok_path,mok1,mok2,mok3,mok_leader,school_path,school_dept,teacher,youth_path,mission,address,address_jibun,has_photo";
@@ -1388,11 +1388,19 @@ async function churchLookup(names: unknown[]): Promise<Map<string, Cand[]> | nul
   return look ? look.idx : null;
 }
 
-function peopleFilter(q: any, s: Search) {
+// 직분 고르기 식 — 고른 것이 없으면 undefined(거르지 않는다) · 맞는 값이 없으면 null(아무도 없음)
+async function posExprOf(s: Search): Promise<string | null | undefined> {
+  if (!s.posPick.length) return undefined;
+  const rows = await allRows(() => db.from("church_people").select("position,position_detail").order("person_id", { ascending: true }));
+  return posPickFilter(rows, s.posPick);
+}
+function peopleFilter(q: any, s: Search, pos: string | null | undefined) {
   if (s.name) q = q.ilike("name_key", `%${s.name}%`);
   if (s.tail) q = q.ilike("phone_digits", `%${s.tail}%`);
   // 거르기 넷은 여러 개(.in) — 빈 배열이면 거르지 않는다. 값의 " \ 는 parseSearch 가 이미 막았다(.in() 이 이스케이프 안 함)
   for (const k of FILTER_KEYS) if (s[k].length) q = q.in(k, s[k]);
+  if (pos === null) q = q.eq("person_id", -1);
+  else if (pos !== undefined) q = q.or(pos);
   if (s.noPhoto) q = q.eq("has_photo", false);
   if (s.household) q = q.eq("household_id", s.household);
   return q;
@@ -1508,13 +1516,14 @@ async function peopleSearch(ctx: Ctx, b: any) {
   const source = await peopleSource();
   if (!source) return { ok: true, source: null, total: 0, page: 0, pageSize: PAGE_SIZE, rows: [] };
   const from = s.page * PAGE_SIZE;
+  const pos = await posExprOf(s);
   const { data, error, count } = await peopleOrder(
-    peopleFilter(db.from("church_people").select(PEOPLE_LIST_COLS, { count: "exact" }), s), s)
+    peopleFilter(db.from("church_people").select(PEOPLE_LIST_COLS, { count: "exact" }), s, pos), s)
     .range(from, from + PAGE_SIZE - 1);
   if (error && (error as any).code !== "PGRST103") throw error;   // PGRST103 = 끝을 넘은 쪽 → 빈 쪽
   let total = count ?? 0;
   if (error) {   // PGRST103 = 끝을 넘은 쪽 — 빈 쪽이지만 전체 수는 따로 세어 돌려준다(0 이라 하면 「없음」으로 보인다)
-    const c = await peopleFilter(db.from("church_people").select("person_id", { count: "exact", head: true }), s);
+    const c = await peopleFilter(db.from("church_people").select("person_id", { count: "exact", head: true }), s, pos);
     if (c.error) throw c.error;
     total = c.count ?? 0;
   }
@@ -1557,7 +1566,7 @@ async function peopleStats() {
   if (!source) return { ok: true, source: null, stats: null };
   // person_id 는 교구 카드의 가구를 세대주 교구에 두는 데만 쓴다(householdsByGu) — statsOf 가 응답에 싣지 않는다
   const rows = await allRows(() => db.from("church_people")
-    .select("person_id,mok1,mok3,kind2,kind3,position,school_dept,gender,age,has_photo,household_id").order("person_id", { ascending: true }));
+    .select("person_id,mok1,mok3,kind2,kind3,position,position_detail,school_dept,gender,age,has_photo,household_id").order("person_id", { ascending: true }));
   return { ok: true, source, stats: statsOf(rows) };
 }
 
@@ -1567,7 +1576,8 @@ async function peopleExport(ctx: Ctx, b: any) {
   if (!p.ok) return { ok: false, error: p.error };
   const source = await peopleSource();
   if (!source) return { ok: true, source: null, rows: [] };
-  const rows = await allRows(() => peopleOrder(peopleFilter(db.from("church_people").select(PEOPLE_ALL_COLS), p.s), p.s));
+  const pos = await posExprOf(p.s);
+  const rows = await allRows(() => peopleOrder(peopleFilter(db.from("church_people").select(PEOPLE_ALL_COLS), p.s, pos), p.s));
   await audit(ctx, "people.export", "", { q: norm(b.q).slice(0, 40), filters: searchDetail(p.s), count: rows.length });
   return { ok: true, source, rows };
 }

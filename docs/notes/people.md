@@ -102,3 +102,9 @@ dimode(교적 프로그램) 교인목록·사진을 역할 `directory`(교인명
 - ⚠️ `~/.church-admin/prod.env` 가 이 PC 에 없어 친구 허락으로 다시 만들었다(Supabase CLI `projects api-keys` 의 legacy `service_role` · 값은 파일에만).
 - 「🔗 기록 잇기 맞추기」 같은 날 눌렀다(이 PC 크롬이 다시 붙은 뒤) — 새로 이음 0 · 바뀜 0 · 못 맞춤 173(10/15 와 같음) · 사역신청 0줄 · 성경필사 2,833줄.
 - 정리 엑셀(9/29 「_정리.xlsx」와 같은 39칸 + 「설명」 시트)도 원본 옆에 `교인목록_2026_10_30_정리.xlsx` 로 만들었다 — 만든 스크립트는 저장소에 넣지 않았다(parse_people 의 parse_one + 기타사항 title + photos.json).
+
+## 직분 고르기 · 목록의 상세 직분 (2026-11-28 친구 「성도 묻기 직분 콤보처럼」 · 「리스트에도 상세하게」)
+- 🔎 교인 찾기 「직분」은 🤖 성도 묻기와 같은 단계 고르개 — 「장로 · 안수집사 · 권사 · 집사 · 그 밖 ▸ 세부 직분」 + 「직분 없음」 · 「전체선택」. 도우미는 `ask-logic.js`(`posPickOptions`·`picksToSend`·`pickSummary`)를 그대로 쓴다.
+- 목록은 `peopleStats` 의 `stats.posPick`(= 성도 묻기와 같은 `positionOptions`), 거르기는 `peopleSearch`·`peopleExport` 의 `posPick`. 서버 `posExprOf` 가 명부의 (직분, 직분상세) 짝을 읽어 `.or()` 식으로 바꾼다(`posPickFilter`). ⚠️ 맞는 짝이 없으면 「아무도 없음」 — 식이 비었다고 거르기를 빼면 모두가 나온다.
+- 옛 `position` 거르기(직분 칸 그대로)는 옛 화면 몫으로 서버에 남겼다. ⚠️ 배포 차례는 **서버 먼저**(옛 서버는 `posPick` 을 몰라 거르지 않고 모두를 돌려준다).
+- 목록의 이름 옆 직분은 상세 직분(`posText` — 직분상세 → 직분 · 「-」는 빈칸). 목록 응답에 `position_detail` 이 실린다.

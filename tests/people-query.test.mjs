@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSearch, searchDetail, sortOrder, ageBand, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_MAX, CARD_GU } from "../supabase/functions/church-admin/people-query.ts";
+import { parseSearch, searchDetail, sortOrder, ageBand, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_MAX, CARD_GU, posPickFilter } from "../supabase/functions/church-admin/people-query.ts";
+import { askOptions, buildAskData } from "../supabase/functions/church-admin/ask-people.ts";
 
 test("parseSearch — 숫자 4자리 이상은 전화 뒷자리, 그 밖은 이름(글자·숫자·- 만)", () => {
   assert.equal(parseSearch({ q: " 김 철수 " }).s.name, "김철수");
@@ -176,4 +177,39 @@ test("statsOf — 응답에 이름·연락처·교인ID·세대주 번호·목�
   // 세대주(990000001)는 기쁨 — 소망에 사는 식구가 있어도 가구는 기쁨에서 한 번만
   assert.deepEqual(s.guCards.filter((c) => c.households).map((c) => [c.gu, c.households]), [["기쁨", 1]]);
   assert.equal(s.guCards.find((c) => c.gu === "소망").n, 1);
+});
+
+test("parseSearch — 직분 고르기(posPick) · 성도 묻기와 같은 값 · 50개 넘게도 받고 200개까지", () => {
+  assert.deepEqual(parseSearch({}).s.posPick, []);
+  assert.deepEqual(parseSearch({ posPick: [" 장로 전체 ", "사모", "사모", ""] }).s.posPick, ["장로 전체", "사모"]);
+  const many = Array.from({ length: 201 }, (_, i) => "v" + i);
+  assert.equal(parseSearch({ posPick: many.slice(0, 200) }).s.posPick.length, 200);
+  assert.equal(parseSearch({ posPick: many }).ok, false);
+  assert.equal(parseSearch({ posPick: ['집"사'] }).ok, false);
+  assert.deepEqual(searchDetail(parseSearch({ posPick: ["장로 전체"] }).s), { posPick: ["장로 전체"] });
+});
+
+const PAIRS = [
+  { position: "장로", position_detail: "시무장로" }, { position: "장로", position_detail: "은퇴장로" },
+  { position: "집사", position_detail: "" }, { position: "집사", position_detail: "서리집사" },
+  { position: "안수집사", position_detail: "" }, { position: "", position_detail: "" }, { position: "-", position_detail: "-" },
+  { position: "장로", position_detail: "시무장로" },
+];
+
+test("posPickFilter — 고른 값에 드는 (직분, 직분상세) 짝만 거르는 or() 식", () => {
+  assert.equal(posPickFilter(PAIRS, ["장로 전체"]), 'position.in.("장로")');
+  assert.equal(posPickFilter(PAIRS, ["시무장로"]), 'and(position.eq."장로",position_detail.in.("시무장로"))');
+  // 「집사 전체」에 안수집사는 들지 않는다 · 세부 「집사」는 직분상세가 빈 분만
+  assert.equal(posPickFilter(PAIRS, ["집사 전체"]), 'position.in.("집사")');
+  assert.equal(posPickFilter(PAIRS, ["집사"]), 'and(position.eq."집사",position_detail.in.(""))');
+  assert.equal(posPickFilter(PAIRS, ["직분 없음"]), 'position.in.("","-")');
+  assert.equal(posPickFilter(PAIRS, ["시무장로", "안수집사"]),
+    'position.in.("안수집사"),and(position.eq."장로",position_detail.in.("시무장로"))');
+  assert.equal(posPickFilter(PAIRS, ["없는 값"]), null);
+  assert.equal(posPickFilter([], ["장로 전체"]), null);
+});
+
+test("statsOf — 직분 고르기 목록(posPick)은 성도 묻기 목록과 같다", () => {
+  const rows = PAIRS.map((p, i) => ({ ...p, person_id: i + 1 }));
+  assert.deepEqual(statsOf(rows).posPick, askOptions(buildAskData(rows, [], [], [])).positions);
 });

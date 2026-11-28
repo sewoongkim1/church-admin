@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sourceLine, affText, initialOf, csvText, EXPORT_COLS, detailSections, searchPayload, pageInfo, exportName, familyOrder,
-  pickSummary, filterChoices, sameSet, nextSort, sortMark, SORTS }
+  pickSummary, filterChoices, sameSet, nextSort, sortMark, SORTS, posText }
   from "../js/menus/people/people-logic.js";
 import { churchBadgeHtml, hasChurch } from "../js/menus/people/church-badge.js";
 
@@ -27,8 +27,8 @@ test("initialOf · pageInfo · exportName · searchPayload", () => {
   assert.deepEqual(pageInfo(120, 1, 50), { from: 51, to: 100, hasPrev: true, hasNext: true });
   assert.deepEqual(pageInfo(0, 0, 50), { from: 0, to: 0, hasPrev: false, hasNext: false });
   assert.equal(exportName({ source_date: "2026-09-29" }, 12), "교인명부_2026-09-29_12명.csv");
-  assert.deepEqual(searchPayload({ q: "김", mok1: [], kind2: [], kind3: [], position: [], noPhoto: 1, page: 2 }),
-    { q: "김", mok1: [], kind2: [], kind3: [], position: [], noPhoto: true, household: null, page: 2, sort: "name", dir: "asc" });
+  assert.deepEqual(searchPayload({ q: "김", mok1: [], kind2: [], kind3: [], posPick: [], noPhoto: 1, page: 2 }),
+    { q: "김", mok1: [], kind2: [], kind3: [], posPick: [], noPhoto: true, household: null, page: 2, sort: "name", dir: "asc" });
   assert.deepEqual([searchPayload({ sort: "age", dir: "desc" }).sort, searchPayload({ sort: "age", dir: "desc" }).dir], ["age", "desc"]);
   assert.equal(searchPayload({ household: 45458 }).household, 45458);
   // 거르기는 배열 — 여러 개 · 빈 값 빼기 · 문자열 하나(옛 조건)는 한 칸짜리로 · 없으면 빈 배열
@@ -36,7 +36,8 @@ test("initialOf · pageInfo · exportName · searchPayload", () => {
   assert.deepEqual(p.mok1, ["기쁨", "소망"]);
   assert.deepEqual(p.kind2, ["청년"]);
   assert.deepEqual(p.kind3, []);
-  assert.deepEqual(p.position, []);
+  assert.deepEqual(p.posPick, []);
+  assert.deepEqual(searchPayload({ posPick: ["장로 전체", "사모"] }).posPick, ["장로 전체", "사모"]);
   const src = { mok1: ["기쁨"] };
   searchPayload(src).mok1.push("x");
   assert.deepEqual(src.mok1, ["기쁨"], "화면 상태를 건드리지 않는다(사본)");
@@ -79,8 +80,10 @@ test("filterChoices — 현황(stats)에서 [값, 인원] · 「없음」 칸은
   assert.deepEqual(c.mok1, [["믿음", 3], ["기쁨", 2]]);
   assert.deepEqual(c.kind2, [["장년", 4], ["청년", 1]]);
   assert.deepEqual(c.kind3, [["출석교인", 5]]);
-  assert.deepEqual(c.position, [["집사", 2]]);
-  assert.deepEqual(filterChoices({}), { mok1: [], kind2: [], kind3: [], position: [] });
+  assert.deepEqual(c.posPick, [], "옛 서버(posPick 없음)면 빈 목록");
+  assert.deepEqual(filterChoices({ posPick: [{ value: "사모", label: "사모", count: 2, kind: "detail" }] }).posPick,
+    [{ value: "사모", label: "사모", hint: "2명" }]);
+  assert.deepEqual(filterChoices({}), { mok1: [], kind2: [], kind3: [], posPick: [] });
 });
 
 test("sameSet — 판이 닫힐 때 고른 것이 바뀌었나(차례는 보지 않는다)", () => {
@@ -170,4 +173,13 @@ test("churchBadgeHtml — 셋 · null 은 빈 글자 · reason 은 esc", () => {
   assert.match(churchBadgeHtml({ state: "없음", reason: "" }), /cb-none.*교적 없음/);
   assert.equal(hasChurch([{ church: null }, {}]), false);
   assert.equal(hasChurch([{ church: { state: "없음", reason: "" } }]), true);
+});
+
+test("posText — 목록의 직분은 상세 직분 · 비었거나 「-」면 직분 · 둘 다 없으면 빈 글자", () => {
+  assert.equal(posText({ position: "장로", position_detail: "시무장로" }), "시무장로");
+  assert.equal(posText({ position: "집사", position_detail: "" }), "집사");
+  assert.equal(posText({ position: "집사", position_detail: " - " }), "집사");
+  assert.equal(posText({ position: "집사" }), "집사");
+  assert.equal(posText({ position: "-", position_detail: "" }), "");
+  assert.equal(posText({}), "");
 });

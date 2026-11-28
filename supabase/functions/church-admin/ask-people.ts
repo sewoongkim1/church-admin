@@ -556,7 +556,7 @@ function leafTrue(l: Leaf, p: AskPerson, d: AskData): boolean {
     case "gu": return l.list.includes(p.gu);
     case "mok": return l.text === "목장 없음" ? p.mokKey === "" : mokKey(l.text) === p.mokKey;
     case "position": return l.list.includes(p.pos);
-    case "pos_pick": return l.list.some((t) => { const g = pickGroup(t); return g ? p.pos === g : p.posDetail === t; });
+    case "pos_pick": return pickedPosition(l.list, p);
     case "reg_pick": return p.regYear !== null && l.list.some((t) => (t === REG_OLD ? p.regYear! < REG_PICK_FROM : p.regYear === Number(t)));
     case "age_pick": return p.age !== null && l.list.some((t) => { const b = AGE_BY_LABEL.get(t); return !!b && p.age! >= b.min && p.age! <= b.max; });
     case "gender": return p.gender === l.text;
@@ -712,22 +712,36 @@ export function withPicks(raw: any, leaves: any[]): any {
 //   연령대: AGE_BANDS 차례(어린 쪽부터) 가운데 사람이 있는 칸 — 나이 없는 분은 세지 않는다
 const POS_ORDER = [...PICK_GROUPS, "그 밖"];
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-export function askOptions(d: AskData) {
-  const groupN = new Map<string, number>(), detN = new Map<string, number>(), guN = new Map<string, number>(), regN = new Map<string, number>(), ageN = new Map<string, number>();
-  for (const p of d.people) {
+// 직분 고르기 목록 — 큰 묶음 넷(「X 전체」 · 사람이 있는 것만) → 세부(큰 묶음 차례 안에서 많은 순 · 「직분 없음」 맨 끝).
+//   성도 묻기(askOptions)와 교인 찾기(people-query.ts statsOf)가 같이 쓴다.
+export function positionOptions(people: { pos: string; posDetail: string }[]) {
+  const groupN = new Map<string, number>(), detN = new Map<string, number>();
+  for (const p of people) {
     if (PICK_GROUPS.includes(p.pos)) groupN.set(p.pos, (groupN.get(p.pos) ?? 0) + 1);
     detN.set(p.posDetail, (detN.get(p.posDetail) ?? 0) + 1);
-    if (p.gu) guN.set(p.gu, (guN.get(p.gu) ?? 0) + 1);
-    if (p.regYear !== null) { const k = p.regYear < REG_PICK_FROM ? REG_OLD : String(p.regYear); regN.set(k, (regN.get(k) ?? 0) + 1); }
-    if (p.age !== null) { const b = AGE_BANDS.find((x) => p.age! >= x.min && p.age! <= x.max); if (b) ageN.set(b.label, (ageN.get(b.label) ?? 0) + 1); }
   }
   const rank = (t: string) => (t === "직분 없음" ? 99 : Math.max(0, POS_ORDER.indexOf(positionBucket(t))));
   const details = [...detN.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1] || byName(a[0], b[0]));
-  const positions = [
+  return [
     ...PICK_GROUPS.filter((g) => groupN.get(g)).map((g) => ({ value: g + PICK_ALL, label: g + PICK_ALL, count: groupN.get(g)!, kind: "group" as const, group: g })),
     ...details.map(([t, n]) => ({ value: t, label: t, count: n, kind: "detail" as const,
       group: t === "직분 없음" ? "" : (positionBucket(t) === "모름" ? "그 밖" : positionBucket(t)) })),
   ];
+}
+// 교인명부 줄(position · position_detail) → 고르기 값 재료
+export const pickPerson = (r: any) => ({ pos: posOf(r?.position), posDetail: posDetailOf(r?.position, r?.position_detail) });
+// 고른 직분 값(「X 전체」·세부)에 그분이 드는가 — 성도 묻기 pos_pick 과 교인 찾기가 같은 규칙
+export const pickedPosition = (list: string[], p: { pos: string; posDetail: string }): boolean =>
+  list.some((t) => { const g = pickGroup(t); return g ? p.pos === g : p.posDetail === t; });
+
+export function askOptions(d: AskData) {
+  const guN = new Map<string, number>(), regN = new Map<string, number>(), ageN = new Map<string, number>();
+  for (const p of d.people) {
+    if (p.gu) guN.set(p.gu, (guN.get(p.gu) ?? 0) + 1);
+    if (p.regYear !== null) { const k = p.regYear < REG_PICK_FROM ? REG_OLD : String(p.regYear); regN.set(k, (regN.get(k) ?? 0) + 1); }
+    if (p.age !== null) { const b = AGE_BANDS.find((x) => p.age! >= x.min && p.age! <= x.max); if (b) ageN.set(b.label, (ageN.get(b.label) ?? 0) + 1); }
+  }
+  const positions = positionOptions(d.people);
   const known = BE_GU.filter((g) => guN.has(g));
   const rest = [...guN.entries()].filter(([g]) => !BE_GU.includes(g)).sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map(([g]) => g);
   const regYears = [...regN.keys()].filter((k) => k !== REG_OLD).sort((a, b) => Number(b) - Number(a));

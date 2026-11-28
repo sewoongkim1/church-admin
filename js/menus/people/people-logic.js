@@ -1,4 +1,6 @@
 // 교인명부 화면 — 순수 함수(2026-09-29). tests/people-logic.test.mjs 가 같은 파일을 읽는다(DOM 을 쓰지 않는다).
+import { posPickOptions } from "./ask-logic.js";
+
 export const STALE_DAYS = 90;
 
 export function sourceLine(source, todayIso) {
@@ -19,15 +21,22 @@ export function affText(p) {
   return p.mok1 || "";
 }
 
+// 목록의 직분 — 상세 직분(시무장로 …) → 비었거나 「-」면 직분. 서버 posDetailOf 와 같은 차례(「직분 없음」은 적지 않는다)
+export function posText(p) {
+  const t = (x) => { const s = String(x ?? "").trim(); return s === "-" ? "" : s; };
+  return t(p.position_detail) || t(p.position);
+}
+
 export const initialOf = (name) => String(name || "").trim().charAt(0) || "?";
 
-// 거르기 넷(교구·구분·출석·직분)은 여러 개 — 서버 people-query.ts FILTER_KEYS 와 같은 차례
-export const FILTER_KEYS = ["mok1", "kind2", "kind3", "position"];
+// 거르기 넷(교구·구분·출석·직분)은 여러 개. 직분(posPick)은 성도 묻기와 같은 단계 고르기(2026-11-28 · ask-logic.js) —
+//   searchPayload 에는 picksToSend 로 접은 값을 넣는다.
+export const FILTER_KEYS = ["mok1", "kind2", "kind3", "posPick"];
 // 배열 사본(빈 값 빼기) — 문자열 하나(옛 조건)는 한 칸짜리로
 const pickList = (v) => (Array.isArray(v) ? v : v ? [v] : []).filter((x) => x !== undefined && x !== null && x !== "");
 
 export const searchPayload = (s) => ({
-  q: s.q || "", mok1: pickList(s.mok1), kind2: pickList(s.kind2), kind3: pickList(s.kind3), position: pickList(s.position),
+  q: s.q || "", mok1: pickList(s.mok1), kind2: pickList(s.kind2), kind3: pickList(s.kind3), posPick: pickList(s.posPick),
   noPhoto: !!s.noPhoto, household: s.household || null, page: s.page || 0,
   sort: s.sort || "name", dir: s.dir || "asc",
 });
@@ -54,12 +63,12 @@ export function pickSummary(values) {
   return v.length <= 2 ? v.join(" · ") : `${v[0]} 외 ${v.length - 1}`;
 }
 
-// 고를 목록 — 교인 현황(peopleStats 의 stats)에서 [값, 인원]. 「(목장 없음)」「(없음)」은 고를 수 없다(서버 options 와 같게)
+// 고를 목록 — 교인 현황(peopleStats 의 stats)에서 [값, 인원](직분은 고르개 줄 그대로). 「(목장 없음)」「(없음)」은 고를 수 없다(서버 options 와 같게)
 export function filterChoices(stats) {
   const pairs = (xs) => (xs || []).filter(([k]) => k && k !== "(없음)");
   return {
     mok1: (stats.gu || []).filter((g) => g.gu && g.gu !== "(목장 없음)").map((g) => [g.gu, g.n]),
-    kind2: pairs(stats.kind2), kind3: pairs(stats.kind3), position: pairs(stats.position),
+    kind2: pairs(stats.kind2), kind3: pairs(stats.kind3), posPick: posPickOptions(stats.posPick),
   };
 }
 

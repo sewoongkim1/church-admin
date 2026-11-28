@@ -1027,7 +1027,7 @@ test("교인명부: 찾기(이름·전화 뒷자리·사진 없음) · 한 분 �
   assert.ok(row, JSON.stringify(s.body));
   assert.deepEqual(Object.keys(row).sort(),
     ["age", "gender", "has_photo", "household_id", "household_rel", "kind2", "mok1", "mok3", "name", "person_id", "phone1",
-     "photo", "position", "school_dept"]);
+     "photo", "position", "position_detail", "school_dept"]);
   assert.match(row.photo, /\/storage\/v1\/object\/sign\/church-people-photos\/990000001\.jpg\?token=/);
   assert.equal((await fetch(row.photo)).status, 200, "서명 주소로 사진이 열려야 한다");
   // 거르기 — 서버가 조건을 **붙이는 줄**(index.ts peopleFilter)을 지킨다. 한 줄이 빠지면 「빼야 할 분」이 나와 깨진다.
@@ -1047,6 +1047,10 @@ test("교인명부: 찾기(이름·전화 뒷자리·사진 없음) · 한 분 �
   assert.deepEqual(await ids({ q: "ca-test", kind3: ["새신자"] }), [990000003], "출석(kind3)");
   assert.deepEqual(await ids({ q: "ca-test", position: ["권사"] }), [990000003], "직분");
   assert.deepEqual(await ids({ q: "ca-test", noPhoto: true }), [990000002], "사진 없는 분만");
+  // 직분 고르기(성도 묻기와 같은 값) — 「X 전체」 · 세부 직분(직분상세가 비면 직분) · 안수집사는 「집사 전체」에 안 든다
+  assert.deepEqual(await ids({ q: "ca-test", posPick: ["권사 전체"] }), [990000003], "직분 고르기 — 큰 묶음");
+  assert.deepEqual(await ids({ q: "ca-test", mok1: ["시험B"], posPick: ["집사 전체"] }), [], "직분 고르기 + 교구");
+  assert.deepEqual(await ids({ q: "ca-test", posPick: ["ca-test-없는직분"] }), [], "맞는 값이 없으면 아무도 안 나온다");
   // 여러 값 — 한 거르기 안은 「또는」, 거르기끼리는 「그리고」
   assert.deepEqual(await ids({ q: "ca-test", mok1: ["시험", "시험B"] }), [990000001, 990000002, 990000003], "교구 둘");
   assert.deepEqual(await ids({ q: "ca-test", position: ["집사", "권사"] }), [990000001, 990000003], "직분 둘");
