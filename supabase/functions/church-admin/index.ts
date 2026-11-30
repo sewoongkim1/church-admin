@@ -72,6 +72,7 @@ import { filterRequests, parseRequestSet, REQ_FILTERS, REQUEST_ADMIN_SELECT, req
 // 사역 이력(2026-10-01 · 설계 v2 docs/superpowers/specs/2026-10-01-church-admin-ministry-history-design.md) — 표 읽기·쓰기는 history-db.ts 한 곳
 import { makeHistory } from "./history-db.ts";
 import { buildStats as buildMinistryStats } from "./ministry-stats.ts";
+import { buildApplyStats, peopleReqError, pickApplyPeople, type ApplyInput } from "./apply-stats.ts";   // 📈 2027 신청 분석(2026-11-30)
 import { findAppUserOfPerson, makeEdu } from "./edu-db.ts";
 import { makeDuty } from "./duty-db.ts";
 import { makeNf } from "./nf-db.ts";
@@ -141,6 +142,63 @@ async function ministryStats() {
   const { data, error } = await db.rpc("ministry_stats_facts");
   if (error) throw error;
   return { ok: true, ...buildMinistryStats(data ?? { map: [], seats: [], people: [] }) };
+}
+// 📈 2027 신청 분석(2026-11-30) — 재료를 읽어 apply-stats.ts 로 센다. 수만(ministryApplyStats) · 칸 하나의 명단(ministryApplyPeople).
+//   ⚠️ 신청 현황(ministryList)처럼 그때그때 교적 잇기를 한 번 한다(linkOrders — 자동 줄만 · 사람이 정한 줄은 그대로) — 막 들어온 신청도 직분으로 나뉘게.
+//   ⚠️ ministry_history 는 2026 년만 읽는다(그 앞 해는 친구가 믿지 않는다 · 설계 §1).
+async function applyStatsInput(): Promise<ApplyInput> {
+  const year = await ministryYear();
+  const rows = await allRows(() => db.from("ministry_orders")
+    .select("id,user_id,committee,team,status,created_at,name,who,phone,source")
+    .eq("year", year).order("id", { ascending: true }));
+  const need = [...new Set(rows.filter((r) => !r.name || !r.who).map((r) => r.user_id).filter(Boolean))];
+  const umap = new Map<string, any>();
+  for (let i = 0; i < need.length; i += 200) {
+    const { data, error } = await db.from("users").select("id,type,gu,mok,bu,grade,name").in("id", need.slice(i, i + 200));
+    if (error) throw error;
+    for (const u of (data ?? []) as any[]) umap.set(u.id, u);
+  }
+  const named = rows.map((r) => {
+    const u = umap.get(r.user_id);
+    return { ...r, name: r.name || u?.name || "", who: r.who || (u ? appUserWho(u) : "") };
+  });
+  await linkOrders(named.map((r) => ({ id: r.id, name: r.name, who: r.who, phone: r.phone ?? "" })),
+    await churchLookupLinked(named.map((r) => r.name)));
+  const links = await linksOf("order", named.map((r) => Number(r.id)));
+  const testerIds = new Set((await keysToUserIds(await testerKeys())).values());
+  const src = await peopleSource();
+  const people = src ? (await allRows(() => db.from("church_people")
+      .select("person_id,name,position,position_detail,gender,age,kind2,mok1,mok3").order("person_id", { ascending: true })))
+    .map((p: any) => ({ person_id: Number(p.person_id), name: p.name ?? "", position: p.position ?? "", position_detail: p.position_detail ?? "",
+      gender: p.gender ?? "", age: p.age === null || p.age === undefined ? null : Number(p.age), kind2: p.kind2 ?? "", mok1: p.mok1 ?? "", mok3: p.mok3 ?? "" }))
+    : null;
+  const served2026 = (await allRows(() => db.from("ministry_history").select("id,person_id,committee,team")
+      .eq("year", 2026).is("deleted_at", null).not("person_id", "is", null).order("id", { ascending: true })))
+    .map((h: any) => ({ person_id: Number(h.person_id), committee: h.committee ?? "", team: h.team ?? "" }));
+  const catalog = (await allRows(() => db.from("ministry_catalog").select("id,committee,group_name,team,kind,capacity_note,sort_order")
+      .eq("year", year).order("sort_order", { ascending: true }).order("id", { ascending: true })))
+    .map((c: any) => ({ committee: c.committee ?? "", group_name: c.group_name ?? "", team: c.team ?? "", kind: c.kind ?? "apply",
+      capacity_note: c.capacity_note ?? "" }));
+  return {
+    year,
+    orders: named.map((r) => {
+      const l = links.get(Number(r.id));
+      return { id: Number(r.id), status: r.status ?? "", source: r.source === "paper" ? "paper" : "app", created_at: r.created_at ?? "",
+        committee: r.committee ?? "", team: r.team ?? "", name: r.name, who: r.who, tester: testerIds.has(r.user_id),
+        person_id: l && l.person_id !== null && l.person_id !== undefined ? Number(l.person_id) : null };
+    }),
+    people, served2026, catalog, sourceDate: src?.source_date ?? null, now: new Date().toISOString(),
+  };
+}
+async function ministryApplyStats() {
+  return { ok: true, ...buildApplyStats(await applyStatsInput()) };
+}
+async function ministryApplyPeople(ctx: Ctx, b: any) {
+  const req = { axis: String(b?.axis ?? ""), value: String(b?.value ?? ""), which: String(b?.which ?? "") };
+  const isSuper = ctx.roles.includes("super");
+  const err = peopleReqError(req, isSuper);   // 재료를 읽기 전에 — 거절할 요청에 명부를 읽지 않는다
+  if (err) return { ok: false, error: err };
+  return pickApplyPeople(await applyStatsInput(), req, isSuper);
 }
 
 async function knownRoleIds(): Promise<string[]> {
@@ -3340,6 +3398,8 @@ Deno.serve(async (req) => {
       case "historyRematch":     return json(await historyApi.rematch(ctx, b));
       case "historyExport":      return json(await historyApi.exportRows(ctx, b));
       case "ministryStats":      return json(await ministryStats());   // 📊 사역 통계(2026-10-06)
+      case "ministryApplyStats":  return json(await ministryApplyStats());            // 📈 2027 신청 분석(2026-11-30)
+      case "ministryApplyPeople": return json(await ministryApplyPeople(ctx, b));
     }
     // ACTION_ROLES 에는 있는데 여기 없는 것 — 시험(PROBE)이 500/400 으로 잡는다
     return json({ ok: false, error: "unknown-action" }, 400);

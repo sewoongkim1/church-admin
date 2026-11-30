@@ -241,6 +241,9 @@ const PROBE = {
   historyRematch: {},
   historyExport: { years: [1951] },
   ministryStats: {},
+  // 📈 2027 신청 분석(2026-11-30) — 읽기만 · 없는 팀의 명단(빈 목록)
+  ministryApplyStats: {},
+  ministryApplyPeople: { axis: "team", value: "없는 위원회|없는 팀", which: "applied" },
   // 교육신청(2026-10-05) — 아무것도 만들지도 바꾸지도 않는 입력
   eduCourses: {},
   eduCourseSave: { course: { title: "", kind: "lecture" } },      // no-title — 아무것도 안 만든다
@@ -3470,4 +3473,19 @@ test("정정 신청 빠진 사역 — 「반영」하면 그 해 이력에 한 �
     await step("교인명부", () => rest(`church_people?person_id=eq.${HRQ.pid}`, "DELETE"));
     if (errs.length) throw new Error("정리 실패 " + errs.length + "건: " + errs.join(" / "));
   }
+});
+
+test("📈 2027 신청 분석 — 수만 · 아직 안 한 분은 총괄만 · 명단은 칸 지도로만", async () => {
+  const s = await call(people.ministry.token, "ministryApplyStats", {});
+  assert.equal(s.status, 200);
+  assert.equal(s.body.ok, true);
+  assert.ok(Array.isArray(s.body.days) && Array.isArray(s.body.teams.committees));
+  const m = await call(people.ministry.token, "ministryApplyPeople", { axis: "pos", value: "권사", which: "notyet" });
+  assert.deepEqual([m.body.ok, m.body.error], [false, "super-only"]);
+  const c = await call(people.ministry.token, "ministryApplyPeople", { axis: "carry2026", value: "", which: "notyet" });
+  assert.notEqual(c.status, 500);
+  assert.notEqual(c.body.error, "super-only");
+  const p = await call(people.super.token, "ministryApplyPeople", { axis: "pos", value: "권사", which: "notyet" });
+  assert.notEqual(p.status, 500);
+  for (const r of p.body.list ?? []) assert.deepEqual(Object.keys(r).sort(), ["name", "posDetail", "who"]);
 });
