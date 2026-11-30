@@ -59,7 +59,7 @@ export const MENU_ICON = {
   "mem-stats": "chart", "mem-board": "flag", "mem-config": "sliders", "mem-passages": "scroll", "mem-card-seasons": "calendar", "mem-pilsa": "pen",
   "mem-chatlog": "message", "mem-push": "bell", "mem-monitor": "shield",
   "sermon-manage": "tv", "sermon-image": "image", "sermon-meditation": "leaf", "praise-archive": "music",
-  status: "list", catalog: "folder", paper: "doc", appointed: "medal", "mn-history": "scroll", "mn-requests": "reply", "mn-stats": "chart",
+  status: "list", catalog: "folder", paper: "doc", appointed: "medal", "mn-history": "scroll", "mn-requests": "reply", "mn-stats": "chart", "mn-apply": "chart",
   "be-roster": "list", "be-upload": "cloud", "be-history": "user",
   "edu-courses": "book", "edu-enroll": "doc", "edu-attend": "checkc", "edu-cert": "cap", "edu-stats": "chart",
   "duty-boards": "gear", "duty-roster": "calendar", "duty-people": "users",

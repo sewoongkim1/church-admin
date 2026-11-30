@@ -59,6 +59,8 @@ export const MENUS = [
     role: "ministry", load: () => import("./ministry/requests.js") },
   { id: "mn-stats", group: "사역 신청", icon: "📊", label: "사역 통계", desc: "해마다 봉사자·자리 · 계속·처음·쉼 · 계열별 · 나이·직분 · 엑셀",
     role: "ministry", load: () => import("./ministry/stats.js") },
+  { id: "mn-apply", group: "사역 신청", icon: "📈", label: "2027 신청 분석", desc: "직분·교구·사역·나이·날짜별 신청률 · 2026 섬김 중 아직 신청 안 한 분",
+    role: "ministry", load: () => import("./ministry/apply-stats.js") },
   { id: "be-roster", group: "성경 필사·암송", icon: "📋", label: "회차·명단", desc: "완서자 명단 보기 · 고치기 · 회차 설정",
     role: "bibleevent", load: () => import("./bibleevent/roster.js") },
   { id: "be-upload", group: "성경 필사·암송", icon: "📤", label: "명단 올리기", desc: "엑셀·붙여넣기로 한꺼번에 더하기",
