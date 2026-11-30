@@ -35,9 +35,13 @@ const insightHtml = (d) => { const xs = insightLines(d); return xs.length ? `<ul
 function posHtml(d, open) {
   if (!d.positions) return `<p class="empty">${esc(NO_DIR)}</p>`;
   const body = d.positions.map((g) => {
-    const on = open.has(g.key);
-    const row = `<tr class="aps-grp"><th scope="row"><button type="button" class="aps-tg" data-toggle="${esc(g.key)}" aria-expanded="${on}" ` +
-      `aria-label="${esc(g.key)} 세부 직분 ${on ? "접기" : "펼치기"}">${on ? "▾" : "▸"}</button>${cellBtn("pos", g.key, g.key)}</th>${nums(g, true)}</tr>`;
+    // 세부가 묶음과 같은 이름 하나뿐이면(「직분 없음」) 둘째 단계를 그리지 않는다 — 같은 줄이 두 번 보인다
+    const solo = g.details.length === 1 && g.details[0].key === g.key;
+    const on = !solo && open.has(g.key);
+    const tg = solo ? `<span class="aps-tg" aria-hidden="true"></span>` :
+      `<button type="button" class="aps-tg" data-toggle="${esc(g.key)}" aria-expanded="${on}" ` +
+      `aria-label="${esc(g.key)} 세부 직분 ${on ? "접기" : "펼치기"}">${on ? "▾" : "▸"}</button>`;
+    const row = `<tr class="aps-grp"><th scope="row">${tg}${cellBtn("pos", g.key, g.key)}</th>${nums(g, true)}</tr>`;
     const subs = on ? g.details.map((c) => `<tr class="aps-sub"><th scope="row">${cellBtn("posDetail", c.key, c.key)}</th>${nums(c, true)}</tr>`).join("") : "";
     return row + subs;
   }).join("");
@@ -132,7 +136,7 @@ export async function render(el, { me, call }) {
   const d = r;
   const isSuper = !!(me && Array.isArray(me.roles) && me.roles.includes("super"));
   let tab = TABS.some(([k]) => k === lastTab) ? lastTab : "pos";
-  const open = new Set();
+  const open = new Set((d.positions || []).map((g) => g.key));   // 직분 › 세부 직분 두 단계를 처음부터 펼쳐 둔다(친구 2026-11-30) — ▾ 로 접는다
   const draw = () => {
     const how = howLines(d);
     el.innerHTML = TITLE + `<p class="muted aps-year">${esc(d.year)}년 사역신청</p>` + cardsHtml(d) + insightHtml(d) +

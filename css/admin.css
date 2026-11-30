@@ -2743,7 +2743,10 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
 .aps-t thead th{background:var(--light);font-weight:600}
 .aps-t tbody tr:last-child>*{border-bottom:0}
 .aps-grp th{font-weight:700}
-.aps-sub th{padding-left:30px}
+.aps-grp>*{background:#faf8f3}
+.aps-sub th{padding-left:44px;position:relative;font-weight:400}
+.aps-sub th::before{content:"└";position:absolute;left:28px;color:var(--gray)}
+.aps-sub td{font-size:13px}
 .aps-cell{all:unset;display:inline-block;cursor:pointer;color:var(--navy);text-decoration:underline;text-underline-offset:3px;min-height:28px;line-height:28px}
 .aps-cell:focus-visible,.aps-tg:focus-visible{outline:2px solid var(--navy);outline-offset:2px;border-radius:4px}
 .aps-tg{all:unset;cursor:pointer;display:inline-block;width:26px;text-align:center;color:var(--ink-2)}
