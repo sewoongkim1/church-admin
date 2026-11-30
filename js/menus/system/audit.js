@@ -270,6 +270,11 @@ export function detailText(r) {
     return joinDot(`${d.count ?? 0}줄`, (d.years || []).length ? `${d.years.join("·")}년` : "모든 해", HIST_ONLY[d.only] || "",
       d.search === true ? "찾기로 거름" : "");
   }
+  // 📈 2027 신청 분석 「아직 안 한 분」 명단(2026-11-30) — 어떤 칸으로 몇 분(이름은 안 남긴다 · privacy.html 기록 목록과 같은 말)
+  if (r.action === "people.applylist") {
+    const AX = { pos: "직분", posDetail: "직분", gu: "교구", age: "연령대", sex: "성별" };
+    return joinDot(d.axis === "carry2026" ? "2026 섬김" : `${AX[d.axis] || d.axis || ""} ${d.value || ""}`.trim(), `${d.count ?? 0}분`);
+  }
   // 사역 이력 올리기 살펴보기(from:"history-check") — 물은 이름(중복 뺀 이름 전부 실린다 · 화면은 someNames 로 스무 분까지만 적는다)과 이어진 수
   if (r.action === "people.lookup" && d.from === "history-check") {
     return joinDot(`물은 이름 ${d.asked ?? 0}(${someNames(d.askedNames)})`, `이어짐 ${d.count ?? 0}`);

@@ -387,3 +387,9 @@ test("바꾼 기록 — 사역팀 정보: 이름 바꿈(옛 이름 → 새 이�
   assert.equal(detailText(row({ team: "주차", fields: ["kind"], kind: "appoint" })), "주차 · kind · 임명직으로");
   assert.equal(detailText(row({ team: "주차", fields: ["kind"], kind: "apply" })), "주차 · kind · 신청직으로");
 });
+
+test("people.applylist — 📈 2027 신청 분석 「아직 안 한 분」 명단: 어떤 칸으로 몇 분(이름 없음 · 2026-11-30)", () => {
+  assert.match(LABEL["people.applylist"], /[가-힣]/);
+  assert.equal(detailText(R("people.applylist", { axis: "posDetail", value: "시무권사", which: "notyet", count: 12 })), "직분 시무권사 · 12분");
+  assert.equal(detailText(R("people.applylist", { axis: "carry2026", value: "", which: "notyet", count: 3 })), "2026 섬김 · 3분");
+});
