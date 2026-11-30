@@ -972,7 +972,7 @@ test("종이 명단: 살펴보기는 안 만든다 · 넣기 → 저장·계정 
   if (appointTeam) {
     const chkAppoint = await call(m, "ministryPaperCheck", { rows: [rowFor(appointTeam, { status: "신청" })] });
     for (const r of chkAppoint.body.rows) assert.equal("user_id" in r, false);
-    assert.equal(chkAppoint.body.rows[0].error, "지명으로 정해지는 자리입니다", JSON.stringify(chkAppoint.body.rows[0]));
+    assert.equal(chkAppoint.body.rows[0].error, "임명직으로 정해지는 자리입니다", JSON.stringify(chkAppoint.body.rows[0]));
   } else {
     console.log("종이 명단 시험: 개발 ministry_catalog 에 지명(kind='appoint') 팀이 없어 그 검증은 건너뜀");
   }

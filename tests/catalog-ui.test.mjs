@@ -13,11 +13,12 @@ const row = (over = {}) => ({
 });
 const FIELDS = ["team", "kind", "sched", "desc", "capacity", "leader", "members", "sun", "weekly", "from", "to"];
 
-test("임명직 팀도 신청직과 같은 입력 칸이 모두 열린다 · 「지명」 안내는 남는다", () => {
+test("임명직 팀도 신청직과 같은 입력 칸이 모두 열린다 · 「임명직이라 성도님이 신청할 수 없습니다」 안내는 남는다", () => {
   const html = formHtml(row({ appoint: true, kind: "appoint", orig: { team: "주차 <안내>", kind: "appoint" } }));
   for (const f of FIELDS) assert.ok(html.includes(`data-f="${f}" data-id="7"`), "칸이 없음: " + f);
   assert.ok(html.includes("data-save=\"7\""));
-  assert.match(html, /지명/);
+  assert.match(html, /임명직이라 성도님이 신청할 수 없습니다/);
+  assert.doesNotMatch(html, /지명/);   // 친구 2026-11-30 「지명 -> 임명직」
   const apply = formHtml(row());
   for (const f of FIELDS) assert.ok(apply.includes(`data-f="${f}" data-id="7"`), "칸이 없음(신청직): " + f);
 });
@@ -30,17 +31,17 @@ test("팀 이름 칸은 esc · 구분 단추는 지금 값이 눌려 있다", ()
   assert.match(html, /data-kind="apply"[^>]*aria-pressed="true"/);
   assert.match(html, /data-kind="appoint"[^>]*aria-pressed="false"/);
   assert.match(html, /신청으로 받음/);
-  assert.match(html, /임명직\(지명\)/);
+  assert.match(html, />임명직</);
   const ap = formHtml(row({ kind: "appoint" }));
   assert.match(ap, /data-kind="appoint"[^>]*aria-pressed="true"/);
 });
 
-test("읽기 모양에 구분 줄 · 임명직 카드에 「지명」 표 · 설명이 비어도 「설명 없음」이 아니다", () => {
+test("읽기 모양에 구분 줄 · 임명직 카드에 「임명직」 표 · 설명이 비어도 「설명 없음」이 아니다", () => {
   const r = row({ appoint: true, kind: "appoint" });
-  assert.match(readHtml(r, { canOrder: false, isFirst: true, isLast: true }), /임명직\(지명\)/);
+  assert.match(readHtml(r, { canOrder: false, isFirst: true, isLast: true }), /임명직 — 성도님이 신청할 수 없습니다/);
   assert.match(readHtml(row(), { canOrder: false, isFirst: true, isLast: true }), /신청으로 받음/);
   const card = cardHtml(r, { open: false, edit: false, canOrder: false, isFirst: true, isLast: true });
-  assert.match(card, /mc-tag">지명</);
+  assert.match(card, /mc-tag">임명직</);
   assert.ok(!card.includes("설명 없음"));
   assert.equal(mcEmpty(r), false);
   // 「설명 필요」 집계(부서 단추의 N/M)는 지금처럼 신청직만 센다

@@ -1271,7 +1271,7 @@ async function ministryPaper(ctx: Ctx, b: any, save: boolean) {
       continue;
     }
     if (t.kind === "appoint" && st !== "임명확정") {
-      r.error = "지명으로 정해지는 자리입니다";
+      r.error = "임명직으로 정해지는 자리입니다";
       continue;
     }
     r.team_id = t.id; r.committee = t.committee; r.team = t.team;

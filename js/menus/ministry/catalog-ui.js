@@ -78,13 +78,13 @@ export function tabsHtml(rows, pick) {
 // 받는 방법 — 신청직(apply) · 임명직(appoint)(2026-11-22 — 이 날부터 2027 목록의 원본은 어드민이다).
 // 고른 값은 옆 hidden 칸(data-f="kind")에 — 저장(save)·syncInputs 가 다른 칸처럼 [data-f].value 로 읽는다(시각 단추와 같은 꼴).
 // <select> 대신 .seg 단추 둘(📋 회차·명단 row-form.js 의 구분 단추와 같다 — 폰에서 시스템 창이 뜨지 않게).
-export const MC_KINDS = [["apply", "신청으로 받음"], ["appoint", "임명직(지명)"]];
+export const MC_KINDS = [["apply", "신청으로 받음"], ["appoint", "임명직"]];
 const kindSeg = (r) => {
   const k = r.kind === "appoint" ? "appoint" : "apply";
   return `<input type="hidden" data-f="kind" data-id="${r.id}" value="${k}">` +
     `<div class="seg mc-kind" role="group" aria-label="받는 방법">${MC_KINDS.map(([v, t]) =>
       `<button type="button" data-kind="${v}" data-id="${r.id}" class="${v === k ? "on" : ""}" aria-pressed="${v === k}">${esc(t)}</button>`).join("")}</div>` +
-    `<div class="mc-note" data-kind-note="${r.id}"${k === "appoint" ? "" : " hidden"}>지명 자리라 성도님이 신청할 수 없습니다 —
+    `<div class="mc-note" data-kind-note="${r.id}"${k === "appoint" ? "" : " hidden"}>임명직이라 성도님이 신청할 수 없습니다 —
       아래 설명은 성도님 화면 「자세히」에 그대로 보입니다(비어 있어도 됩니다).</div>`;
 };
 
@@ -150,7 +150,7 @@ export function formHtml(r) {
 export function readHtml(r, { canOrder, isFirst, isLast }) {
   const when = mcWhenText(r);
   return `<div class="mc-open">
-      ${mcLine("받는 방법", r.appoint ? "임명직(지명) — 성도님이 신청할 수 없습니다" : "신청으로 받음")}
+      ${mcLine("받는 방법", r.appoint ? "임명직 — 성도님이 신청할 수 없습니다" : "신청으로 받음")}
       ${mcLine("언제", r.sched || (when ? esc(when) : ""), "비어 있음 — 「때마다 다름」으로 보입니다")}
       ${mcLine("찾기 칸", when ? esc(when) : "", "비어 있음 — 성도님 필터에 안 걸립니다")}
       ${mcLine("하는 일", r.desc, "비어 있음 — 이름만 보입니다")}
@@ -173,7 +173,7 @@ export function cardHtml(r, { open, edit, canOrder, isFirst, isLast }) {
   const sub = [r.sched || (when ? esc(when) : ""), r.leader, r.capacity].filter(Boolean).join(" · ");
   const head = `<button type="button" class="mc-c-h" data-open="${r.id}" aria-expanded="${open}">
       <span class="mc-c-nm">${r.group ? `<em>${esc(r.group)}</em>` : ""}<b>${esc(r.team)}</b>
-        ${r.appoint ? `<span class="mc-tag">지명</span>` : ""}
+        ${r.appoint ? `<span class="mc-tag">임명직</span>` : ""}
         ${mcEmpty(r) ? `<span class="mc-tag empty">설명 없음</span>` : ""}
         ${r._d ? `<span class="mc-dot">● 저장 안 됨</span>` : ""}</span>
       <span class="mc-c-x" aria-hidden="true">${open ? "▾" : "▸"}</span>
