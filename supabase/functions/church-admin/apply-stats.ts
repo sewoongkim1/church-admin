@@ -197,3 +197,76 @@ export function buildApplyStats(input: ApplyInput) {
     days: daysOf(pr.live),
   };
 }
+
+// ---------- 명단(ministryApplyPeople) ----------
+export const AXES = ["pos", "posDetail", "gu", "age", "sex", "team", "carry2026"];
+export const WHICH = ["applied", "notyet"];
+export type PeopleReq = { axis: string; value: string; which: string };
+type TeamLine = { committee: string; team: string; status: string };
+export type PeopleRow = { name: string; who: string; posDetail?: string; teams?: TeamLine[]; served?: { committee: string; team: string }[] };
+
+// 데이터를 읽기 전에 핸들러가 먼저 부른다. 「아직 안 한 분」(carry2026 빼고)은 총괄만 — 교인명부의 사람을 사역 담당자에게 내보내지 않는다.
+//   carry2026 은 2026 사역 이력의 분들이라 사역 담당자도 이미 📜 사역 이력에서 본다(친구 2026-11-30).
+export function peopleReqError(req: PeopleReq, isSuper: boolean): string | null {
+  const axis = t(req?.axis), value = t(req?.value), which = t(req?.which);
+  if (!AXES.includes(axis) || !WHICH.includes(which)) return "bad-request";
+  if (value.length > 200) return "bad-request";
+  if (axis !== "carry2026" && !value) return "bad-request";
+  if (axis === "carry2026" && which !== "notyet") return "bad-request";
+  if (axis === "team" && which !== "applied") return "bad-request";
+  if (which === "notyet" && axis !== "carry2026" && !isSuper) return "super-only";
+  return null;
+}
+
+export function pickApplyPeople(input: ApplyInput, req: PeopleReq, isSuper: boolean):
+  { ok: true; list: PeopleRow[] } | { ok: false; error: string } {
+  const err = peopleReqError(req, isSuper);
+  if (err) return { ok: false, error: err };
+  const axis = t(req.axis), value = t(req.value), which = t(req.which);
+  const pr = prep(input);
+  const teamsBy = new Map<string, TeamLine[]>();
+  for (const o of pr.live) {
+    const k = personKeyOf(o);
+    const a = teamsBy.get(k) ?? [];
+    a.push({ committee: t(o.committee), team: t(o.team), status: t(o.status) });
+    teamsBy.set(k, a);
+  }
+  const order = (a: PeopleRow, b: PeopleRow) => a.who.localeCompare(b.who, "ko") || a.name.localeCompare(b.name, "ko");
+  if (axis === "team") {
+    const rows = new Map<string, PeopleRow>();
+    for (const o of pr.live) {
+      if (teamKey(o.committee, o.team) !== value) continue;
+      const k = personKeyOf(o);
+      if (rows.has(k)) continue;
+      const p = o.person_id !== null && pr.byId ? pr.byId.get(o.person_id) : undefined;
+      rows.set(k, { name: p ? t(p.name) : t(o.name), who: p ? whoOf(p) : t(o.who), posDetail: p ? cellOf("posDetail", p) : "",
+        teams: teamsBy.get(k) ?? [] });
+    }
+    return { ok: true, list: [...rows.values()].sort(order) };
+  }
+  if (!pr.byId || !input.people) return { ok: false, error: "no-directory" };
+  if (axis === "carry2026") {
+    const servedBy = new Map<number, { committee: string; team: string }[]>();
+    for (const h of input.served2026) {
+      if (!pr.served.has(h.person_id) || pr.applied.has(h.person_id)) continue;
+      const a = servedBy.get(h.person_id) ?? [];
+      const x = { committee: t(h.committee), team: t(h.team) };
+      if (!a.some((y) => y.committee === x.committee && y.team === x.team)) a.push(x);
+      servedBy.set(h.person_id, a);
+    }
+    const list = [...servedBy.entries()].map(([id, served]) => {
+      const p = pr.byId!.get(id)!;
+      return { name: t(p.name), who: whoOf(p), served };
+    });
+    return { ok: true, list: list.sort(order) };
+  }
+  const list: PeopleRow[] = [];
+  for (const p of input.people) {
+    if (!inBase(p) || cellOf(axis, p) !== value) continue;
+    const did = pr.applied.has(p.person_id);
+    if ((which === "applied") !== did) continue;
+    const row = { name: t(p.name), who: whoOf(p), posDetail: cellOf("posDetail", p) };
+    list.push(which === "applied" ? { ...row, teams: teamsBy.get("p:" + p.person_id) ?? [] } : row);
+  }
+  return { ok: true, list: list.sort(order) };
+}

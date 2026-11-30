@@ -2,7 +2,7 @@
 //   설계 성경암송 docs/superpowers/specs/2026-11-30-ministry-2027-apply-stats-design.md §2·§4. 재료는 손으로 만든 가짜(이름은 「교인1」·「가」 꼴).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildApplyStats, ageKey, sexKey, AGE_KEYS, NO_GU, BASE_LABEL } from "../supabase/functions/church-admin/apply-stats.ts";
+import { buildApplyStats, pickApplyPeople, peopleReqError, teamKey, ageKey, sexKey, AGE_KEYS, NO_GU, BASE_LABEL } from "../supabase/functions/church-admin/apply-stats.ts";
 
 const P = (id, o = {}) => ({ person_id: id, name: "교인" + id, position: "", position_detail: "", gender: "", age: 50, kind2: "장년",
   mok1: "화평", mok3: "화평-20", ...o });
@@ -107,4 +107,55 @@ test("수만 — 응답 어디에도 이름·교인ID 가 없다", () => {
   const s = JSON.stringify(d);
   assert.ok(!s.includes("가나다"));
   assert.ok(!s.includes("4321"));
+});
+
+const world = () => base({
+  people: [P(1, { name: "가", position: "권사", position_detail: "시무권사" }),
+    P(2, { name: "나", position: "권사", position_detail: "시무권사", mok1: "기쁨", mok3: "기쁨-3" }),
+    P(3, { name: "다", kind2: "학생", position: "권사", position_detail: "시무권사" })],
+  orders: [O(1, { person_id: 1, team: "찬양팀" }), O(2, { person_id: 1, team: "성가대", status: "임명확정" }),
+    O(3, { name: "라", who: "소망 2목장", team: "찬양팀" })],
+  served2026: [{ person_id: 2, committee: "예배위원회", team: "안내팀" }, { person_id: 2, committee: "예배위원회", team: "안내팀" },
+    { person_id: 1, committee: "x", team: "y" }],
+});
+
+test("명단 — 신청한 분(사역 담당자도) · 칸 지도 밖의 값은 없다", () => {
+  const r = pickApplyPeople(world(), { axis: "posDetail", value: "시무권사", which: "applied" }, false);
+  assert.deepEqual(r, { ok: true, list: [{ name: "가", who: "화평 20목장", posDetail: "시무권사",
+    teams: [{ committee: "예배위원회", team: "찬양팀", status: "신청완료" }, { committee: "예배위원회", team: "성가대", status: "임명확정" }] }] });
+});
+
+test("명단 — 아직 안 한 분은 총괄만(super-only) · 아이는 분모 밖이라 안 나온다", () => {
+  assert.deepEqual(pickApplyPeople(world(), { axis: "pos", value: "권사", which: "notyet" }, false), { ok: false, error: "super-only" });
+  assert.deepEqual(pickApplyPeople(world(), { axis: "pos", value: "권사", which: "notyet" }, true),
+    { ok: true, list: [{ name: "나", who: "기쁨 3목장", posDetail: "시무권사" }] });
+});
+
+test("명단 — 2026 섬김 · 아직 안 함은 사역 담당자도 · 2026 사역은 겹치지 않게", () => {
+  assert.deepEqual(pickApplyPeople(world(), { axis: "carry2026", value: "", which: "notyet" }, false),
+    { ok: true, list: [{ name: "나", who: "기쁨 3목장", served: [{ committee: "예배위원회", team: "안내팀" }] }] });
+});
+
+test("명단 — 팀: 교적과 안 이어진 신청도 신청서의 이름·소속으로 · who → 이름 차례", () => {
+  const r = pickApplyPeople(world(), { axis: "team", value: teamKey("예배위원회", "찬양팀"), which: "applied" }, false);
+  assert.deepEqual(r.list.map((x) => [x.name, x.who, x.posDetail]), [["라", "소망 2목장", ""], ["가", "화평 20목장", "시무권사"]]);
+});
+
+test("명단 — 잘못된 요청 · 명부 없음 · 응답에 교인ID 없음", () => {
+  const q = (req, s = true) => peopleReqError(req, s);
+  assert.equal(q({ axis: "nope", value: "x", which: "applied" }), "bad-request");
+  assert.equal(q({ axis: "team", value: "a|b", which: "notyet" }), "bad-request");
+  assert.equal(q({ axis: "carry2026", value: "", which: "applied" }), "bad-request");
+  assert.equal(q({ axis: "pos", value: "", which: "applied" }), "bad-request");
+  assert.equal(q({ axis: "pos", value: "x".repeat(201), which: "applied" }), "bad-request");
+  assert.equal(q({ axis: "gu", value: "화평", which: "notyet" }, false), "super-only");
+  assert.equal(q({ axis: "carry2026", value: "", which: "notyet" }, false), null);
+  const noDir = { ...world(), people: null };
+  assert.deepEqual(pickApplyPeople(noDir, { axis: "pos", value: "권사", which: "applied" }, true), { ok: false, error: "no-directory" });
+  assert.equal(pickApplyPeople(noDir, { axis: "team", value: teamKey("예배위원회", "찬양팀"), which: "applied" }, false).ok, true);
+  const all = JSON.stringify([
+    pickApplyPeople(world(), { axis: "pos", value: "권사", which: "applied" }, true),
+    pickApplyPeople(world(), { axis: "pos", value: "권사", which: "notyet" }, true),
+    pickApplyPeople(world(), { axis: "carry2026", value: "", which: "notyet" }, true)]);
+  assert.ok(!/person_id|user_id|phone|birth/.test(all));
 });
