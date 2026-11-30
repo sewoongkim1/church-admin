@@ -167,3 +167,14 @@ test("명단 — 잘못된 요청 · 명부 없음 · 응답에 교인ID 없음"
     pickApplyPeople(world(), { axis: "carry2026", value: "", which: "notyet" }, true)]);
   assert.ok(!/person_id|user_id|phone|birth/.test(all));
 });
+
+test("시험 참여자 — 앱으로 낸 시험 신청만 빼고, 종이 명단 줄은 진짜 임명이라 센다(친구 2026-11-30 · 23건이 모두 종이였다)", () => {
+  const d = buildApplyStats(base({
+    people: [P(1), P(2)],
+    orders: [O(1, { person_id: 1, tester: true, source: "paper", status: "임명확정" }), O(2, { person_id: 2, tester: true, source: "app" })],
+  }));
+  assert.equal(d.summary.applicants, 1);
+  assert.equal(d.summary.rows, 1);
+  assert.deepEqual(d.summary.status, { apply: 0, accept: 0, appoint: 1 });
+  assert.equal(d.summary.testerRows, 1);
+});

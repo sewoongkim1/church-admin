@@ -22,7 +22,7 @@ export function summaryCards(d) {
   const s = d.summary, c = s.carry;
   return [
     { key: "applicants", title: "신청한 분", value: num(s.applicants) + "분", sub: "건수 " + num(s.rows) + "건" },
-    { key: "status", title: "상태(건)", value: `신청 ${num(s.status.apply)} · 접수 ${num(s.status.accept)} · 임명 ${num(s.status.appoint)}`, sub: "취소·미채택·시험 참여자는 빼고" },
+    { key: "status", title: "상태(건)", value: `신청 ${num(s.status.apply)} · 접수 ${num(s.status.accept)} · 임명 ${num(s.status.appoint)}`, sub: "취소·미채택·시험 참여자의 앱 신청은 빼고" },
     { key: "unlinked", title: "교적 못 맞춤", value: num(s.unlinked) + "분", sub: "직분·교구로 나뉘지 않아요" },
     c ? { key: "carry", title: CARRY_TITLE, value: num(c.notyet) + "분", sub: c.served ? `2026에 섬기신 ${num(c.served)}분 중 ${pctText(c.notyet, c.served)}` : "2026에 섬기신 분이 없어요", act: c.notyet > 0 }
       : { key: "carry", title: CARRY_TITLE, value: "—", sub: NO_DIR },
@@ -61,7 +61,7 @@ export function howLines(d) {
   out.push(s.base === null ? "분모: " + NO_DIR : `분모: ${d.baseLabel} ${num(s.base)}분 — 신청률 = 그 칸에서 신청한 분 ÷ 그 칸의 교인 수`);
   if (d.sourceDate) out.push("교인명부 기준일 " + d.sourceDate);
   out.push("「신청한 분」은 사람 기준 — 신청·접수·임명(앱과 종이 명단 모두)");
-  out.push(`뺀 것: 취소·미채택 ${num(s.dropped)}건 · 🧪 시험 참여자 ${num(s.testerRows)}건`);
+  out.push(`뺀 것: 취소·미채택 ${num(s.dropped)}건 · 🧪 시험 참여자의 앱 신청 ${num(s.testerRows)}건(종이 명단 줄은 셈)`);
   if (s.outsideBase) out.push(`분모 밖(교회학교·학생 또는 명부에 없음) 신청 ${num(s.outsideBase)}분은 직분·교구·나이 칸에서 뺐어요`);
   out.push("2026 섬김 카드는 2026에 섬긴 교인명부 전체(교회학교·학생 포함)를 세고, 직분 표의 「2026 섬김」 칸은 분모 안의 분만 세어서 표의 합이 카드와 다를 수 있어요");
   out.push("종이 명단은 실제 신청일이 아니라 올린 날로 잡혀요");

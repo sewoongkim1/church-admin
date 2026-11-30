@@ -85,7 +85,8 @@ export function prep(input: ApplyInput): Prep {
   const live: ApplyOrder[] = [];
   for (const o of input.orders) {
     if (!orderIsLive(o.status)) { dropped++; continue; }
-    if (o.tester) { testerRows++; continue; }
+    // 🧪 시험 참여자는 앱으로 낸 시험 신청만 뺀다 — 종이 명단 줄은 담당자가 넣은 진짜 임명이다(친구 2026-11-30 · 운영 23건이 모두 종이였다)
+    if (o.tester && o.source !== "paper") { testerRows++; continue; }
     live.push(o);
   }
   const byId = input.people ? new Map(input.people.map((p) => [p.person_id, p] as [number, ApplyPerson])) : null;

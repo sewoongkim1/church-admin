@@ -55,7 +55,7 @@ function teamRow(x, withCommittee) {
   const badge = teamBadge(x);
   return `<tr><th scope="row">${cellBtn("team", x.key, withCommittee ? `${x.committee} · ${x.team}` : x.team)}` +
     (badge ? ` <span class="aps-badge${x.empty ? " aps-empty" : ""}">${esc(badge)}</span>` : "") +
-    (x.capacity ? ` <small class="muted">${esc(x.capacity)}</small>` : "") +
+    (x.capacity ? ` <small class="muted">인원 ${esc(x.capacity)}</small>` : "") +
     `</th><td>${esc(x.apply)}</td><td>${esc(x.accept)}</td><td>${esc(x.appoint)}</td><td>${esc(x.total)}</td></tr>`;
 }
 function teamHtml(d) {
