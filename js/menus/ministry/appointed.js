@@ -4,7 +4,8 @@
 // ⚠️ 상태는 임명확정만 — 서버(ministryAppointed)가 그것만 준다. 신청·접수는 현황 화면(3단계)이 맡는다.
 // ⚠️ 내려받기는 지금 화면에 보이는 것만(찾기가 걸려 있으면 그것만) — 화면과 파일이 달라지면 안 된다.
 // 사람 칩을 누르면 교적 창(2026-09-30) — 칩 모양 그대로 단추(person-link.js · 열쇠 = 받은 줄의 자리). 번호가 없어 이름·소속으로만 찾는다.
-import { esc, toast, errorText } from "../../core/ui.js";
+import { esc, toast, errorText, busy } from "../../core/ui.js";
+import { loadXlsx } from "../../core/xlsx.js";
 import { openChurchPerson } from "../bibleevent/person-popup.js";
 import { PERSON_ACTION, personLinkHtml, rowAsk } from "./person-link.js";
 import { posOf } from "./status-logic.js";
@@ -37,6 +38,22 @@ const kstDate = (iso) => {
   return isNaN(d.getTime()) ? "" : new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 };
 
+// 📊 엑셀(xlsx · 친구 2026-11-30) — 부서 · 팀명 · 이름 · 직분 · 교구 · 목장 · 임명일. CSV 와 같은 차례(부서 → 팀 → 이름) · 같은 줄(화면에 보이는 것).
+//   목장은 「20목장」 → 20(수 · 엑셀에서 차례대로 거를 수 있게) · 남성 목장은 글자 그대로(「남성」·「남성1」). 번호는 싣지 않는다.
+export const XLSX_HEAD = ["부서", "팀명", "이름", "직분", "교구", "목장", "임명일"];
+export function mokCell(who) {
+  const rest = String(who || "").trim().split(/\s+/).slice(1).join(" ");
+  const m = /^(\d+)\s*목장$/.exec(rest);
+  return m ? Number(m[1]) : rest.replace(/목장$/, "");
+}
+export function xlsxAoa(rows) {
+  const body = [...rows]
+    .sort((a, b) => byKo(a.committee, b.committee) || byKo(a.team, b.team) || byKo(a.name, b.name))
+    .map((r) => [r.committee || "", r.team || "", r.name || "", posOf(r), String(r.who || "").trim().split(/\s+/)[0] || "",
+      mokCell(r.who), kstDate(r.decided_at)]);
+  return [XLSX_HEAD, ...body];
+}
+
 // 엑셀에서 바로 열리게 CSV(BOM). 부서 → 사역팀 → 이름 차례.
 export function csvText(rows) {
   const cell = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
@@ -46,6 +63,20 @@ export function csvText(rows) {
     .map((r) => [label(r), r.name, r.who, posOf(r), guOf(r), r.committee, r.team, r.option, r.at, kstDate(r.decided_at),
       r.source === "paper" ? "종이" : "앱"]);
   return "﻿" + [head, ...body].map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
+// xlsx 내려받기 — SheetJS 는 처음 누를 때 받는다(js/core/xlsx.js loadXlsx · 받는 동안 단추를 잠근다)
+async function downloadXlsx(aoa, year, root) {
+  try {
+    const XLSX = await busy(root, () => loadXlsx());
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = [{ wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 8 }, { wch: 12 }];
+    ws["!autofilter"] = { ref: "A1:G" + aoa.length };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `${year} 사역신청`);
+    const t = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+    XLSX.writeFile(wb, `${year}_사역신청명단_${t}.xlsx`);
+  } catch { toast("엑셀 파일을 만들지 못했어요"); }
 }
 
 function download(text, year) {
@@ -116,6 +147,7 @@ export async function render(el, { call }) {
   for (const x of all) { const k = label(x); if (!posBy.get(k) && posOf(x)) posBy.set(k, posOf(x)); }
   el.innerHTML = `<h2 class="page-title">🎉 임명현황 <span class="muted">${esc(r.year)}년</span></h2>
     <div class="acts" style="margin-bottom:10px">
+      <button type="button" class="btn" data-act="xlsx">📊 엑셀로 내려받기</button>
       <button type="button" class="btn" data-act="csv">⬇️ 내려받기</button>
       <button type="button" class="btn" data-act="reload">↻ 새로 불러오기</button>
     </div>
@@ -154,6 +186,12 @@ export async function render(el, { call }) {
     if (!b) return;
     // 새로 불러오기는 새 <section> 에 — 같은 el 에 다시 그리면 이 click 처리가 겹쳐 쌓인다
     if (b.dataset.act === "reload") { const fresh = document.createElement("section"); el.replaceWith(fresh); render(fresh, { call }); return; }
+    if (b.dataset.act === "xlsx") {
+      const rows = filterRows(all, q);
+      if (!rows.length) { toast("내려받을 임명이 없어요"); return; }
+      downloadXlsx(xlsxAoa(rows), r.year, el);
+      return;
+    }
     if (b.dataset.act === "csv") {
       const rows = filterRows(all, q);
       if (!rows.length) { toast("내려받을 임명이 없어요"); return; }

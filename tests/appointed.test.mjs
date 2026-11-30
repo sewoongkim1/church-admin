@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { whoShort, label, guOf, mokOf, filterRows, csvText } from "../js/menus/ministry/appointed.js";
+import { whoShort, label, guOf, mokOf, filterRows, csvText, XLSX_HEAD, mokCell, xlsxAoa } from "../js/menus/ministry/appointed.js";
 
 const R = (o) => ({ name: "", who: "", committee: "", team: "", option: "", at: "", decided_at: null, source: "app", ...o });
 
@@ -54,4 +54,23 @@ test("직분(2026-10-25) — CSV 에 한 칸 · 신청에 든 직분이 먼저, 
   assert.equal(col(2), "안수집사");  // 없으면 교적의 직분
   assert.equal(col(3), "");          // 둘 다 없으면 빈 칸
   assert.deepEqual(filterRows(rows, "안수집사").map((r) => r.name), ["나"]);
+});
+
+test("📊 엑셀(2026-11-30 친구) — 부서·팀명·이름·직분·교구·목장·임명일 · 부서→팀→이름 차례 · 목장은 수(남성 목장은 글자)", () => {
+  assert.deepEqual(XLSX_HEAD, ["부서", "팀명", "이름", "직분", "교구", "목장", "임명일"]);
+  assert.equal(mokCell("화평 20목장"), 20);
+  assert.equal(mokCell("화평 남성목장"), "남성");
+  assert.equal(mokCell("소망 남성1"), "남성1");
+  assert.equal(mokCell(""), "");
+  const aoa = xlsxAoa([
+    R({ name: "나교인", who: "믿음 3목장", committee: "전도부", team: "행복전도대", position: "권사", decided_at: "2026-11-28T16:30:00Z" }),
+    R({ name: "가교인", who: "화평 20목장", committee: "전도부", team: "행복전도대", churchPosition: "집사", decided_at: "2026-11-29T01:00:00Z" }),
+    R({ name: "다교인", who: "소망 남성1", committee: "감사위원회", team: "감사위원회", decided_at: null }),
+  ]);
+  assert.deepEqual(aoa[0], XLSX_HEAD);
+  assert.deepEqual(aoa.slice(1), [
+    ["감사위원회", "감사위원회", "다교인", "", "소망", "남성1", ""],
+    ["전도부", "행복전도대", "가교인", "집사", "화평", 20, "2026-11-29"],
+    ["전도부", "행복전도대", "나교인", "권사", "믿음", 3, "2026-11-29"],
+  ]);
 });
