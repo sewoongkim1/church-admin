@@ -43,9 +43,9 @@ function posHtml(d, open) {
   }).join("");
   return table(th(["직분", "교인", "신청", "신청률", "2026 섬김"]), body);
 }
-function cellsHtml(axis, label, cells) {
+function cellsHtml(axis, label, cells, clickable = true) {
   if (!cells) return `<p class="empty">${esc(NO_DIR)}</p>`;
-  return table(th([label, "교인", "신청", "신청률"]), cells.map((c) => `<tr><th scope="row">${cellBtn(axis, c.key, c.key)}</th>${nums(c, false)}</tr>`).join(""));
+  return table(th([label, "교인", "신청", "신청률"]), cells.map((c) => `<tr><th scope="row">${clickable ? cellBtn(axis, c.key, c.key) : esc(c.key)}</th>${nums(c, false)}</tr>`).join(""));
 }
 function teamRow(x, withCommittee) {
   const badge = teamBadge(x);
@@ -72,10 +72,10 @@ function dayHtml(d) {
       `<td class="aps-rate"><span class="aps-stack" aria-hidden="true"><i class="aps-app" style="width:${r.wApp}%"></i>` +
       `<i class="aps-paper" style="width:${r.wPaper}%"></i></span><span>${esc(r.cum)}</span></td></tr>`).join(""));
 }
-function bodyHtml(d, tab, open) {
+function bodyHtml(d, tab, open, isSuper) {
   if (tab === "gu") return cellsHtml("gu", "교구", d.gus);
   if (tab === "team") return teamHtml(d);
-  if (tab === "demo") return cellsHtml("age", "연령대", d.ages) + cellsHtml("sex", "성별", d.sexes);
+  if (tab === "demo") return cellsHtml("age", "연령대", d.ages, isSuper) + cellsHtml("sex", "성별", d.sexes, isSuper);
   if (tab === "day") return dayHtml(d);
   return posHtml(d, open);
 }
@@ -130,13 +130,14 @@ export async function render(el, { me, call }) {
   if (!el.isConnected) return;
   if (!r.ok) { el.innerHTML = TITLE + `<p class="empty">${esc(errorText(r))}</p>`; return; }
   const d = r;
+  const isSuper = !!(me && Array.isArray(me.roles) && me.roles.includes("super"));
   let tab = TABS.some(([k]) => k === lastTab) ? lastTab : "pos";
   const open = new Set();
   const draw = () => {
     const how = howLines(d);
     el.innerHTML = TITLE + `<p class="muted aps-year">${esc(d.year)}년 사역신청</p>` + cardsHtml(d) + insightHtml(d) +
       `<div class="tabs aps-tabs" role="group" aria-label="나눠 보기">${TABS.map(([k, l]) => tabBtn(k, l, k === tab)).join("")}</div>` +
-      `<div class="aps-body">${bodyHtml(d, tab, open)}</div>` +
+      `<div class="aps-body">${bodyHtml(d, tab, open, isSuper)}</div>` +
       `<p class="aps-base">${esc(how[0])}</p><details class="aps-how"><summary>셈</summary><ul>${how.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
   };
   draw();

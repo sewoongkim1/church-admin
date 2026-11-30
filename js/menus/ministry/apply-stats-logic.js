@@ -63,6 +63,7 @@ export function howLines(d) {
   out.push("「신청한 분」은 사람 기준 — 신청·접수·임명(앱과 종이 명단 모두)");
   out.push(`뺀 것: 취소·미채택 ${num(s.dropped)}건 · 🧪 시험 참여자 ${num(s.testerRows)}건`);
   if (s.outsideBase) out.push(`분모 밖(교회학교·학생 또는 명부에 없음) 신청 ${num(s.outsideBase)}분은 직분·교구·나이 칸에서 뺐어요`);
+  out.push("2026 섬김 카드는 2026에 섬긴 교인명부 전체(교회학교·학생 포함)를 세고, 직분 표의 「2026 섬김」 칸은 분모 안의 분만 세어서 표의 합이 카드와 다를 수 있어요");
   out.push("종이 명단은 실제 신청일이 아니라 올린 날로 잡혀요");
   out.push("2026 비교는 2026 사역 이력 가운데 교적과 이어진 줄만 써요(그 앞 해는 쓰지 않아요)");
   const t = kstTime(d.now);

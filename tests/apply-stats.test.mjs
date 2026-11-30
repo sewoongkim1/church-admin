@@ -76,6 +76,7 @@ test("사역별 — 카탈로그 차례 · 빈자리는 신청직만 · 목록�
   assert.deepEqual(d.teams.committees.map((g) => [g.committee, g.teams.map((x) => [x.team, x.total, x.empty, x.kind])]),
     [["예배위원회", [["찬양팀", 2, false, "apply"], ["안내팀", 0, true, "apply"]]], ["교육위원회", [["교사", 0, false, "appoint"]]]]);
   assert.equal(d.teams.committees[1].teams[0].capacity, "열 명");
+  assert.equal(buildApplyStats(base({ catalog: [T("교육위원회", "교사", "appoint", { capacity_note: "열 명<br>이상" })] })).teams.committees[0].teams[0].capacity, "열 명 이상");
   assert.equal(d.teams.emptyCount, 1);
   assert.deepEqual(d.teams.unknown.map((x) => [x.committee, x.team, x.total]), [["예배위원회", "없는팀", 1]]);
   assert.deepEqual(d.teams.top.map((x) => [x.team, x.total]), [["찬양팀", 2], ["없는팀", 1]]);
@@ -150,6 +151,13 @@ test("명단 — 잘못된 요청 · 명부 없음 · 응답에 교인ID 없음"
   assert.equal(q({ axis: "pos", value: "x".repeat(201), which: "applied" }), "bad-request");
   assert.equal(q({ axis: "gu", value: "화평", which: "notyet" }, false), "super-only");
   assert.equal(q({ axis: "carry2026", value: "", which: "notyet" }, false), null);
+  assert.equal(q({ axis: "age", value: "50대", which: "applied" }, false), "super-only");
+  assert.equal(q({ axis: "sex", value: "남", which: "applied" }, false), "super-only");
+  assert.equal(q({ axis: "age", value: "50대", which: "notyet" }, false), "super-only");
+  assert.equal(q({ axis: "age", value: "50대", which: "applied" }, true), null);
+  assert.equal(q({ axis: "sex", value: "남", which: "applied" }, true), null);
+  assert.equal(q({ axis: "pos", value: "권사", which: " notyet " }, false), "super-only");
+  assert.equal(q({ axis: "pos", value: "권사", which: "NOTYET" }, false), "bad-request");
   const noDir = { ...world(), people: null };
   assert.deepEqual(pickApplyPeople(noDir, { axis: "pos", value: "권사", which: "applied" }, true), { ok: false, error: "no-directory" });
   assert.equal(pickApplyPeople(noDir, { axis: "team", value: teamKey("예배위원회", "찬양팀"), which: "applied" }, false).ok, true);

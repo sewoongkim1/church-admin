@@ -198,7 +198,9 @@ async function ministryApplyPeople(ctx: Ctx, b: any) {
   const isSuper = ctx.roles.includes("super");
   const err = peopleReqError(req, isSuper);   // 재료를 읽기 전에 — 거절할 요청에 명부를 읽지 않는다
   if (err) return { ok: false, error: err };
-  return pickApplyPeople(await applyStatsInput(), req, isSuper);
+  const r = pickApplyPeople(await applyStatsInput(), req, isSuper);
+  if (r.ok && req.which.trim() === "notyet") await audit(ctx, "people.applylist", "", { axis: req.axis, value: req.value, which: "notyet", count: r.list.length });   // 이름은 남기지 않는다
+  return r;
 }
 
 async function knownRoleIds(): Promise<string[]> {

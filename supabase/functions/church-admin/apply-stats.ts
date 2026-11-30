@@ -137,7 +137,7 @@ function teamsOf(input: ApplyInput, live: ApplyOrder[]) {
     if (!g) { g = { committee: t(c.committee), teams: [] }; committees.push(g); }
     const cnt = n.get(k) ?? zero();
     const kind = t(c.kind) === "appoint" ? "appoint" : "apply";
-    g.teams.push({ key: k, committee: t(c.committee), group: t(c.group_name), team: t(c.team), kind, capacity: t(c.capacity_note),
+    g.teams.push({ key: k, committee: t(c.committee), group: t(c.group_name), team: t(c.team), kind, capacity: t(c.capacity_note).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
       ...cnt, empty: kind === "apply" && cnt.total === 0 });
   }
   const unknown: TeamRow[] = [...n.entries()].filter(([k]) => !seen.has(k)).map(([k, cnt]) => {
@@ -215,6 +215,7 @@ export function peopleReqError(req: PeopleReq, isSuper: boolean): string | null 
   if (axis === "carry2026" && which !== "notyet") return "bad-request";
   if (axis === "team" && which !== "applied") return "bad-request";
   if (which === "notyet" && axis !== "carry2026" && !isSuper) return "super-only";
+  if ((axis === "age" || axis === "sex") && !isSuper) return "super-only";   // 나이·성별 명단은 총괄만(개인정보 안내 6번: 사역 담당자는 이름·구분·소속·세부·직분만)
   return null;
 }
 

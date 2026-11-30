@@ -63,12 +63,21 @@ test("한눈에 — 분모 30 미만 · 직분 없음 · 교구 없음은 빼고
 });
 
 test("한눈에 — 직분 없음 · 교구 없음이 분모가 커도 뽑히지 않는다", () => {
-  const people = [...many(30, 1, { position: "", position_detail: "", mok1: "" }),
-    ...many(30, 101, { position: "안수집사", position_detail: "시무안수집사", mok1: "믿음" })];
-  const d = buildApplyStats(IN({ people, orders: [O(1, { person_id: 101 })] }));
+  // 교구 없음(mok1 "")이 가장 높은 신청률(10/30) · 직분 없음은 이름 있는 교구 안에서 0% — 거르지 않으면 맨 위/맨 아래로 뽑힌다
+  const people = [...many(30, 1, { position: "", position_detail: "", mok1: "믿음" }),
+    ...many(30, 101, { position: "안수집사", position_detail: "시무안수집사", mok1: "" }),
+    ...many(30, 201, { position: "권사", position_detail: "시무권사", mok1: "소망" })];
+  const d = buildApplyStats(IN({ people, orders: [...Array.from({ length: 10 }, (_, i) => O(i + 1, { person_id: 101 + i })), O(50, { person_id: 201 })] }));
   const lines = insightLines(d);
   assert.ok(lines.length > 0);
   assert.ok(!lines.some((l) => l.includes("직분 없음") || l.includes("교구 없음")), lines.join(" / "));
+});
+
+test("한눈에 — 1/30 과 2/61 은 둘 다 3.3% 로 보이지만 가장 낮은 것은 2/61", () => {
+  const people = [...many(30, 1, { position: "안수집사", position_detail: "시무안수집사", mok1: "믿음" }),
+    ...many(61, 101, { position: "권사", position_detail: "시무권사", mok1: "믿음" })];
+  const d = buildApplyStats(IN({ people, orders: [O(1, { person_id: 1 }), O(2, { person_id: 101 }), O(3, { person_id: 102 })] }));
+  assert.ok(insightLines(d)[0].startsWith("신청률이 가장 낮은 직분: 시무권사 3.3% (2/61분)"), insightLines(d)[0]);
 });
 
 test("셈 — 첫 줄은 분모 · 뺀 것 · 분모 밖은 있을 때만 · 기준 시각은 한국 시각", () => {
@@ -79,6 +88,7 @@ test("셈 — 첫 줄은 분모 · 뺀 것 · 분모 밖은 있을 때만 · 기
   assert.ok(h.includes("뺀 것: 취소·미채택 1건 · 🧪 시험 참여자 1건"));
   assert.ok(h.includes("분모 밖(교회학교·학생 또는 명부에 없음) 신청 1분은 직분·교구·나이 칸에서 뺐어요"));
   assert.ok(h.includes("교인명부 기준일 2026-11-30"));
+  assert.ok(h.some((l) => l.startsWith("2026 섬김 카드는") && l.includes("직분 표의")));
   assert.ok(h.includes("기준 시각 2026-12-05 09:00 (한국 시각)"));
   assert.equal(howLines(buildApplyStats(IN({ people: null })))[0], "분모: " + NO_DIR);
   assert.ok(!howLines(buildApplyStats(IN({ people: [P(1)], now: "x" }))).some((l) => l.startsWith("기준 시각")));

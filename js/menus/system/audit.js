@@ -30,7 +30,7 @@ export const LABEL = {
   "event.create": "성경필사 회차 만듦", "event.settings": "성경필사 회차 설정 바꿈",
   "event.add": "성경필사 명단 더함", "event.edit": "성경필사 명단 고침", "event.delete": "성경필사 명단 뺌",
   "event.upload": "성경필사 명단 올림",
-  "people.lookup": "명부 찾기(성경필사)", "people.fill": "명부로 빈칸 채움(성경필사)",
+  "people.applylist": "📈 신청 분석 · 아직 안 한 분 명단", "people.lookup": "명부 찾기(성경필사)", "people.fill": "명부로 빈칸 채움(성경필사)",
   // 사역 이력(2026-10-01) — detail 모양은 서버 history-db.ts 의 audit() 호출과 한 벌(tests/audit.test.mjs 가 못 박는다)
   "history.upload": "사역 이력 올림", "history.add": "사역 이력 줄 더함", "history.edit": "사역 이력 줄 고침",
   "history.delete": "사역 이력 줄 뺌", "history.link": "사역 이력 교적 잇기", "history.rematch": "사역 이력 다시 맞춤",

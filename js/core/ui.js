@@ -88,6 +88,7 @@ const MESSAGES = {
   "unknown-action": "화면이 옛 판이에요 — 새로고침해 주세요",
   "bad-json": "잘못된 요청이에요",
   invalid: "잘못된 요청이에요",
+  "super-only": "총괄 관리자만 볼 수 있어요",
   "name-required": "이름을 적어 주세요",
   "gu-mok-required": "교구와 목장을 적어 주세요",
   "bu-grade-required": "부서와 학년을 적어 주세요",
