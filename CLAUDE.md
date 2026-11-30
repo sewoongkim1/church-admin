@@ -20,6 +20,7 @@
 | 🅰 성경앱 스타일(2026-10-17 — 처음 화면 · 교인명부 네 화면 · 교인카드 폰 모양 · 교육 신청 다섯 화면 — `docs/notes/edu.md` 끝) — 선 아이콘 `js/core/icons.js`(**메뉴를 더하면 `MENU_ICON` 에도**) · CSS 는 `.route-…` 아래에만 | `docs/notes/people.md` 끝 |
 | 성경필사(암송) — 회차·명단·올리기·사람별 이력·통계(`js/menus/bibleevent/`) | `docs/notes/bible-events.md` · 옛 동작 `docs/port/event-roster-legacy.md` |
 | 사역 이력 · 📮 정정 신청 · 부서 이음표 · 📊 사역 통계 | `docs/notes/history.md` |
+| 📈 2027 신청 분석(2026-11-30) — 직분(세부)·교구·사역·나이·날짜 신청률 · 2026 섬김 중 아직 신청 안 한 분 · 「아직 안 한 분」과 연령대·성별 명단은 총괄만(서버 `peopleReqError`) · 열람 기록 `people.applylist` · 분모는 열린 결정(`inBase` 한 곳) · 2026 이력만 읽는다 | `docs/notes/apply-stats.md` |
 | 🗂️ 사역팀 정보 — **2027 목록의 원본은 어드민(2026-11-22)** · 팀 이름·받는 방법(신청/임명직) 바꾸기(같은 해 신청서 이름도 맞춤 · 신청서가 있으면 임명직은 한 번 묻기) · 임명직도 설명 · ⚠️ 2027 시드 다시 돌리지 말 것 | `docs/notes/ministry-catalog.md` |
 | 사역신청 다섯 메뉴의 옛 동작(성경암송 관리 화면에서 옮겨 올 때의 원문) | `docs/port/ministry-catalog-legacy.md` · `ministry-paper-legacy.md` · `ministry-status-legacy.md` |
 | 성경암송 메뉴(통계 다섯 · 게시판 공지·답글·신고 · 📜 내 안에 거하는 말씀 · 💌 말씀카드 기간(`cardSeasons` · 저장 직전 다시 읽고 그 키만) · 알림 현황 · 시스템 상태 — 성경암송 api 중계) — 신고 까닭은 객체 · push_log 는 sent_at · 공개 스위치는 📜 에서만 | `docs/notes/memorize.md` |
