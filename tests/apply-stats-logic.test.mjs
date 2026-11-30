@@ -86,7 +86,7 @@ test("셈 — 첫 줄은 분모 · 뺀 것 · 분모 밖은 있을 때만 · 기
   const h = howLines(d);
   assert.equal(h[0], `분모: ${BASE_LABEL} 1분 — 신청률 = 그 칸에서 신청한 분 ÷ 그 칸의 교인 수`);
   assert.ok(h.includes("뺀 것: 취소·미채택 1건 · 🧪 시험 참여자의 앱 신청 1건(종이 명단 줄은 셈)"));
-  assert.ok(h.includes("분모 밖(교회학교·학생 또는 명부에 없음) 신청 1분은 직분·교구·나이 칸에서 뺐어요"));
+  assert.ok(h.includes("분모 밖(교회학교·학생 또는 명부에 없음) 신청 1분은 직분·교구·나이·등록년 칸에서 뺐어요"));
   assert.ok(h.includes("교인명부 기준일 2026-11-30"));
   assert.ok(h.some((l) => l.startsWith("2026 섬김 카드는") && l.includes("직분 표의")));
   assert.ok(h.includes("기준 시각 2026-12-05 09:00 (한국 시각)"));

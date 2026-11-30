@@ -2,7 +2,7 @@
 //   설계 성경암송 docs/superpowers/specs/2026-11-30-ministry-2027-apply-stats-design.md §2·§4. 재료는 손으로 만든 가짜(이름은 「교인1」·「가」 꼴).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildApplyStats, pickApplyPeople, peopleReqError, teamKey, ageKey, sexKey, AGE_KEYS, NO_GU, BASE_LABEL } from "../supabase/functions/church-admin/apply-stats.ts";
+import { buildApplyStats, pickApplyPeople, peopleReqError, teamKey, ageKey, sexKey, AGE_KEYS, NO_GU, BASE_LABEL, regKey, NO_REG } from "../supabase/functions/church-admin/apply-stats.ts";
 
 const P = (id, o = {}) => ({ person_id: id, name: "교인" + id, position: "", position_detail: "", gender: "", age: 50, kind2: "장년",
   mok1: "화평", mok3: "화평-20", ...o });
@@ -177,4 +177,19 @@ test("시험 참여자 — 앱으로 낸 시험 신청만 빼고, 종이 명단 
   assert.equal(d.summary.rows, 1);
   assert.deepEqual(d.summary.status, { apply: 0, accept: 0, appoint: 1 });
   assert.equal(d.summary.testerRows, 1);
+});
+
+test("등록년 — 2019년 이전은 하나로 · 그 뒤는 해마다 최근이 위 · 등록일 없으면 맨 끝 · 명단은 총괄만", () => {
+  assert.deepEqual([2026, 2020, 2019, 1995, null, "", 0].map(regKey), ["2026년", "2020년", "2019년 이전", "2019년 이전", NO_REG, NO_REG, NO_REG]);
+  const d = buildApplyStats(base({
+    people: [P(1, { reg_year: 2024 }), P(2, { reg_year: 2026 }), P(3, { reg_year: 2005 }), P(4), P(5, { reg_year: 2024 })],
+    orders: [O(1, { person_id: 1 }), O(2, { person_id: 3 })],
+  }));
+  assert.deepEqual(d.regs.map((c) => [c.key, c.base, c.applied]), [["2026년", 1, 0], ["2024년", 2, 1], ["2019년 이전", 1, 1], [NO_REG, 1, 0]]);
+  assert.equal(peopleReqError({ axis: "reg", value: "2024년", which: "applied" }, false), "super-only");
+  assert.equal(peopleReqError({ axis: "reg", value: "2024년", which: "applied" }, true), null);
+  const r = pickApplyPeople(base({ people: [P(1, { reg_year: 2024 }), P(2, { reg_year: 2026 })], orders: [O(1, { person_id: 1 })] }),
+    { axis: "reg", value: "2024년", which: "applied" }, true);
+  assert.equal(r.ok, true); assert.deepEqual(r.list.map((x) => x.name), ["교인1"]);
+  assert.equal(buildApplyStats(base({ people: null })).regs, null);
 });

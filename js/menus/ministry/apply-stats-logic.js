@@ -1,7 +1,7 @@
 // 📈 2027 신청 분석 — 화면 논리(순수 · DOM 없음 · 2026-11-30). tests/apply-stats-logic.test.mjs 가 같은 파일을 읽는다.
 //   수는 서버(apply-stats.ts buildApplyStats)가 센 그대로 — 여기서는 글 · 차례 · 막대 폭만.
 //   ⚠️ 세는 법이 바뀌면 howLines 글과 설계(성경암송 docs/superpowers/specs/2026-11-30-ministry-2027-apply-stats-design.md §2)도 함께.
-export const TABS = [["pos", "직분"], ["gu", "교구"], ["team", "사역"], ["demo", "나이·성별"], ["day", "날짜"]];
+export const TABS = [["pos", "직분"], ["gu", "교구"], ["team", "사역"], ["demo", "나이·성별·등록년"], ["day", "날짜"]];
 export const INSIGHT_MIN = 30;   // 「한눈에」에서 신청률을 견줄 때 분모가 이보다 작은 칸은 뺀다(몇 분뿐인 칸이 0%로 맨 위에 오지 않게)
 export const NO_DIR = "교인명부가 없어 나눌 수 없어요";
 export const NO_GU = "교구 없음";   // 서버 apply-stats.ts NO_GU 와 같은 글자(시험이 맞댄다)
@@ -62,8 +62,9 @@ export function howLines(d) {
   if (d.sourceDate) out.push("교인명부 기준일 " + d.sourceDate);
   out.push("「신청한 분」은 사람 기준 — 신청·접수·임명(앱과 종이 명단 모두)");
   out.push(`뺀 것: 취소·미채택 ${num(s.dropped)}건 · 🧪 시험 참여자의 앱 신청 ${num(s.testerRows)}건(종이 명단 줄은 셈)`);
-  if (s.outsideBase) out.push(`분모 밖(교회학교·학생 또는 명부에 없음) 신청 ${num(s.outsideBase)}분은 직분·교구·나이 칸에서 뺐어요`);
+  if (s.outsideBase) out.push(`분모 밖(교회학교·학생 또는 명부에 없음) 신청 ${num(s.outsideBase)}분은 직분·교구·나이·등록년 칸에서 뺐어요`);
   out.push("2026 섬김 카드는 2026에 섬긴 교인명부 전체(교회학교·학생 포함)를 세고, 직분 표의 「2026 섬김」 칸은 분모 안의 분만 세어서 표의 합이 카드와 다를 수 있어요");
+  out.push("등록년은 교인명부의 등록일 해 — 2019년 이전은 하나로 묶고, 등록일이 없는 분은 「등록일 모름」");
   out.push("종이 명단은 실제 신청일이 아니라 올린 날로 잡혀요");
   out.push("2026 비교는 2026 사역 이력 가운데 교적과 이어진 줄만 써요(그 앞 해는 쓰지 않아요)");
   const t = kstTime(d.now);
@@ -78,7 +79,7 @@ export function dayRows(days) {
     cum: x.cumApp + x.cumPaper, wApp: w(x.cumApp), wPaper: w(x.cumPaper) }));
 }
 export const teamBadge = (x) => (x.kind === "appoint" ? "임명직" : x.empty ? "빈자리" : "");
-const AXIS_LABEL = { pos: "직분", posDetail: "직분", gu: "교구", age: "연령대", sex: "성별", team: "팀" };
+const AXIS_LABEL = { pos: "직분", posDetail: "직분", gu: "교구", age: "연령대", sex: "성별", reg: "등록년", team: "팀" };
 export function cellTitle(axis, value) {
   const v = axis === "team" ? String(value).slice(String(value).indexOf("|") + 1) : String(value);
   return `${AXIS_LABEL[axis] || ""} · ${v}`;

@@ -79,7 +79,7 @@ function dayHtml(d) {
 function bodyHtml(d, tab, open, isSuper) {
   if (tab === "gu") return cellsHtml("gu", "교구", d.gus);
   if (tab === "team") return teamHtml(d);
-  if (tab === "demo") return cellsHtml("age", "연령대", d.ages, isSuper) + cellsHtml("sex", "성별", d.sexes, isSuper);
+  if (tab === "demo") return cellsHtml("age", "연령대", d.ages, isSuper) + cellsHtml("sex", "성별", d.sexes, isSuper) + cellsHtml("reg", "등록년", d.regs, isSuper);
   if (tab === "day") return dayHtml(d);
   return posHtml(d, open);
 }

@@ -5,14 +5,14 @@
 //   ⚠️ pickApplyPeople 은 칸 지도(name·who·posDetail·teams·served)로만 — 교인ID·user_id·연락처·생년월일을 싣지 않는다.
 //   ⚠️ 세는 법을 바꾸면 화면의 「셈」 글(js/menus/ministry/apply-stats-logic.js howLines)과 설계 §2 도 함께.
 import { orderIsLive } from "./ministry.ts";
-import { pickPerson } from "./ask-people.ts";
+import { pickPerson, REG_OLD, REG_PICK_FROM } from "./ask-people.ts";
 import { KID_KIND2, mokNumber, nameKey } from "./people-match.ts";
 import { BE_GU } from "./events-rules.ts";
 
 export type ApplyOrder = { id: number; status: string; source: string; created_at: string; committee: string; team: string;
   name: string; who: string; tester: boolean; person_id: number | null };
 export type ApplyPerson = { person_id: number; name: string; position: string; position_detail: string; gender: string;
-  age: number | null; kind2: string; mok1: string; mok3: string };
+  age: number | null; kind2: string; mok1: string; mok3: string; reg_year?: number | null };
 export type ApplyServed = { person_id: number; committee: string; team: string };
 export type ApplyTeam = { committee: string; group_name: string; team: string; kind: string; capacity_note: string };
 export type ApplyInput = { year: number; orders: ApplyOrder[]; people: ApplyPerson[] | null; served2026: ApplyServed[];
@@ -23,6 +23,7 @@ type Counts = { apply: number; accept: number; appoint: number; total: number };
 export const POS_GROUPS = ["장로", "안수집사", "권사", "집사", "그 밖", "직분 없음"];
 export const AGE_KEYS = ["20대 이하", "30대", "40대", "50대", "60대", "70대", "80대 이상", "나이 모름"];
 export const SEX_KEYS = ["남", "여", "모름"];
+export const NO_REG = "등록일 모름";
 export const NO_GU = "교구 없음";
 export const TOP_N = 5;
 
@@ -44,6 +45,14 @@ export function sexKey(g: unknown): string {
   const s = t(g);
   return s.startsWith("남") ? "남" : s.startsWith("여") ? "여" : "모름";
 }
+// 등록년도 — 「2019년 이전은 하나로 · 그 뒤는 해마다」(교인 찾기 등록년도 칸과 같은 묶음 · REG_PICK_FROM) · 등록일이 없으면 「등록일 모름」
+export function regKey(y: unknown): string {
+  if (y === null || y === undefined || t(y) === "") return NO_REG;
+  const n = Number(y);
+  if (!Number.isFinite(n) || n < 1900) return NO_REG;
+  return n < REG_PICK_FROM ? REG_OLD : n + "년";
+}
+const regOrder = (keys: string[]): string[] => [...keys.filter((k) => k !== REG_OLD && k !== NO_REG).sort((a, b) => Number.parseInt(b) - Number.parseInt(a)), REG_OLD];
 export const guKey = (p: ApplyPerson): string => t(p.mok1) || NO_GU;
 export const teamKey = (committee: unknown, team: unknown): string => t(committee) + "|" + t(team);
 // 교인명부 소속 → 「화평 20목장」 — 신청 현황 who 와 같은 꼴(교적 창 ministryPerson 이 이 글을 읽는다 · applicantFromWho)
@@ -62,6 +71,7 @@ export function cellOf(axis: string, p: ApplyPerson): string {
   if (axis === "gu") return guKey(p);
   if (axis === "age") return ageKey(p.age);
   if (axis === "sex") return sexKey(p.gender);
+  if (axis === "reg") return regKey(p.reg_year);
   return "";
 }
 
@@ -194,13 +204,14 @@ export function buildApplyStats(input: ApplyInput) {
     gus: hasDir ? sortCells(cellsBy(base, guKey, pr), BE_GU, NO_GU) : null,
     ages: hasDir ? sortCells(cellsBy(base, (p) => ageKey(p.age), pr), AGE_KEYS) : null,
     sexes: hasDir ? sortCells(cellsBy(base, (p) => sexKey(p.gender), pr), SEX_KEYS) : null,
+    regs: hasDir ? (() => { const cs = cellsBy(base, (p) => regKey(p.reg_year), pr); return sortCells(cs, regOrder(cs.map((c) => c.key)), NO_REG); })() : null,
     teams: teamsOf(input, pr.live),
     days: daysOf(pr.live),
   };
 }
 
 // ---------- 명단(ministryApplyPeople) ----------
-export const AXES = ["pos", "posDetail", "gu", "age", "sex", "team", "carry2026"];
+export const AXES = ["pos", "posDetail", "gu", "age", "sex", "reg", "team", "carry2026"];
 export const WHICH = ["applied", "notyet"];
 export type PeopleReq = { axis: string; value: string; which: string };
 type TeamLine = { committee: string; team: string; status: string };
@@ -216,7 +227,7 @@ export function peopleReqError(req: PeopleReq, isSuper: boolean): string | null 
   if (axis === "carry2026" && which !== "notyet") return "bad-request";
   if (axis === "team" && which !== "applied") return "bad-request";
   if (which === "notyet" && axis !== "carry2026" && !isSuper) return "super-only";
-  if ((axis === "age" || axis === "sex") && !isSuper) return "super-only";   // 나이·성별 명단은 총괄만(개인정보 안내 6번: 사역 담당자는 이름·구분·소속·세부·직분만)
+  if ((axis === "age" || axis === "sex" || axis === "reg") && !isSuper) return "super-only";   // 나이·성별·등록년 명단은 총괄만(개인정보 안내 6번: 사역 담당자는 이름·구분·소속·세부·직분만)
   return null;
 }
 

@@ -168,8 +168,8 @@ async function applyStatsInput(): Promise<ApplyInput> {
   const testerIds = new Set((await keysToUserIds(await testerKeys())).values());
   const src = await peopleSource();
   const people = src ? (await allRows(() => db.from("church_people")
-      .select("person_id,name,position,position_detail,gender,age,kind2,mok1,mok3").order("person_id", { ascending: true })))
-    .map((p: any) => ({ person_id: Number(p.person_id), name: p.name ?? "", position: p.position ?? "", position_detail: p.position_detail ?? "",
+      .select("person_id,name,position,position_detail,gender,age,kind2,mok1,mok3,registered_date").order("person_id", { ascending: true })))
+    .map((p: any) => ({ reg_year: yearOf(p.registered_date), person_id: Number(p.person_id), name: p.name ?? "", position: p.position ?? "", position_detail: p.position_detail ?? "",
       gender: p.gender ?? "", age: p.age === null || p.age === undefined ? null : Number(p.age), kind2: p.kind2 ?? "", mok1: p.mok1 ?? "", mok3: p.mok3 ?? "" }))
     : null;
   const served2026 = (await allRows(() => db.from("ministry_history").select("id,person_id,committee,team")
