@@ -10,6 +10,7 @@ import { TABS, NO_DIR, summaryCards, carryNote, insightLines, howLines, pctText,
 
 const TITLE = `<h2 class="page-title">📈 2027 신청 분석</h2>`;
 let lastTab = "pos";   // 메뉴를 나갔다 와도 보던 탭(모듈 안)
+let peopleOpen = false; // 명단 창이 떠 있는 동안 두 번째 창을 열지 않는다
 
 const tabBtn = (k, label, on, attr = "data-tab") =>
   `<button type="button" class="${on ? "on" : ""}" ${attr}="${esc(k)}" aria-pressed="${on ? "true" : "false"}">${esc(label)}</button>`;
@@ -25,7 +26,7 @@ function cardsHtml(d) {
   const note = carryNote(d);
   return `<ul class="aps-cards">` + summaryCards(d).map((c) => {
     const inner = `<span class="aps-ct">${esc(c.title)}</span><b>${esc(c.value)}</b><small>${esc(c.sub)}</small>`;
-    return `<li class="card aps-card${c.key === "carry" ? " aps-carry" : ""}">` +
+    return `<li class="card aps-card` + (c.key === "carry" ? ` aps-carry` : ``) + (c.key === "status" ? ` aps-status` : ``) + `">` +
       (c.act ? `<button type="button" class="aps-cardbtn" data-carry="1">${inner}<span class="aps-more">명단 보기 ›</span></button>` : inner) + `</li>`;
   }).join("") + `</ul>` + (note ? `<p class="aps-note">${esc(note)}</p>` : "");
 }
@@ -81,6 +82,8 @@ function bodyHtml(d, tab, open) {
 
 // 명단 창 — 탭(신청한 분 / 아직 안 한 분)을 바꿀 때마다 서버에 다시 묻는다. 이름을 누르면 교적 창(신청 현황과 같은 것).
 async function openPeople(call, me, axis, value, title) {
+  if (peopleOpen) return;
+  peopleOpen = true;
   const isSuper = !!(me && Array.isArray(me.roles) && me.roles.includes("super"));
   const views = axis === "carry2026" ? [["notyet", "2026 섬김 · 아직 신청 안 함"]]
     : axis === "team" ? [["applied", "신청한 분"]]
@@ -88,7 +91,8 @@ async function openPeople(call, me, axis, value, title) {
   let which = views[0][0], rows = [];
   const closed = dialog({ title, html: `<div class="aps-pop"></div>`, ok: "닫기", cancel: "", cls: "aps-dlg" });
   const box = document.body.lastElementChild?.querySelector(".aps-pop");
-  if (!box) return closed;
+  if (!box) { peopleOpen = false; return closed; }
+  closed.finally(() => { peopleOpen = false; });
   const tabs = () => views.length < 2 ? "" :
     `<div class="tabs aps-ptabs" role="group" aria-label="명단">${views.map(([k, l]) => tabBtn(k, l, k === which, "data-which")).join("")}</div>`;
   const list = () => !rows.length ? `<p class="empty">${which === "applied" ? "이 칸에 신청한 분이 없어요" : "이 칸에 아직 안 한 분이 없어요"}</p>` :
@@ -97,9 +101,10 @@ async function openPeople(call, me, axis, value, title) {
       return `<li>${personLinkHtml(String(i), r.name)} <small class="muted">${esc(x.sub)}</small>${x.extra ? `<div class="aps-extra">${esc(x.extra)}</div>` : ""}</li>`;
     }).join("") + `</ul>`;
   const load = async () => {
+    const want = which;
     box.innerHTML = tabs() + `<p class="empty">불러오는 중…</p>`;
-    const r = await call("ministryApplyPeople", { axis, value, which });
-    if (!box.isConnected) return;
+    const r = await call("ministryApplyPeople", { axis, value, which: want });
+    if (!box.isConnected || want !== which) return;
     if (!r.ok) { box.innerHTML = tabs() + `<p class="empty">${esc(errorText(r))}</p>`; return; }
     rows = r.list || [];
     box.innerHTML = tabs() + list();
@@ -144,7 +149,13 @@ export async function render(el, { me, call }) {
       el.querySelector(".aps-tabs button.on")?.focus({ preventScroll: true });
       return;
     }
-    if (b.dataset.toggle) { const k = b.dataset.toggle; if (open.has(k)) open.delete(k); else open.add(k); draw(); return; }
+    if (b.dataset.toggle) {
+      const k = b.dataset.toggle;
+      if (open.has(k)) open.delete(k); else open.add(k);
+      draw();
+      el.querySelector(`[data-toggle="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (b.dataset.carry) { await openPeople(call, me, "carry2026", "", "2026에 섬기신 분 · 2027 아직 신청 안 함"); return; }
     if (b.dataset.axis) await openPeople(call, me, b.dataset.axis, b.dataset.value, cellTitle(b.dataset.axis, b.dataset.value));
   });
