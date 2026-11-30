@@ -1,0 +1,199 @@
+// 교회 어드민 — 📈 2027 신청 분석: 세는 규칙 · 명단 고르기(순수 함수 · 2026-11-30)
+//   설계 성경암송 docs/superpowers/specs/2026-11-30-ministry-2027-apply-stats-design.md §2·§4.
+//   서버(Deno, index.ts)와 시험(Node, tests/apply-stats.test.mjs)이 **같은 파일**을 읽는다 — 원격 import·enum·Deno API 금지.
+//   ⚠️ buildApplyStats 는 수만 내보낸다(이름·교인ID 없음 — 시험이 지킨다).
+//   ⚠️ pickApplyPeople 은 칸 지도(name·who·posDetail·teams·served)로만 — 교인ID·user_id·연락처·생년월일을 싣지 않는다.
+//   ⚠️ 세는 법을 바꾸면 화면의 「셈」 글(js/menus/ministry/apply-stats-logic.js howLines)과 설계 §2 도 함께.
+import { orderIsLive } from "./ministry.ts";
+import { pickPerson } from "./ask-people.ts";
+import { KID_KIND2, mokNumber, nameKey } from "./people-match.ts";
+import { BE_GU } from "./events-rules.ts";
+
+export type ApplyOrder = { id: number; status: string; source: string; created_at: string; committee: string; team: string;
+  name: string; who: string; tester: boolean; person_id: number | null };
+export type ApplyPerson = { person_id: number; name: string; position: string; position_detail: string; gender: string;
+  age: number | null; kind2: string; mok1: string; mok3: string };
+export type ApplyServed = { person_id: number; committee: string; team: string };
+export type ApplyTeam = { committee: string; group_name: string; team: string; kind: string; capacity_note: string };
+export type ApplyInput = { year: number; orders: ApplyOrder[]; people: ApplyPerson[] | null; served2026: ApplyServed[];
+  catalog: ApplyTeam[]; sourceDate: string | null; now: string };
+export type Cell = { key: string; base: number; applied: number; served: number };
+type Counts = { apply: number; accept: number; appoint: number; total: number };
+
+export const POS_GROUPS = ["장로", "안수집사", "권사", "집사", "그 밖", "직분 없음"];
+export const AGE_KEYS = ["20대 이하", "30대", "40대", "50대", "60대", "70대", "80대 이상", "나이 모름"];
+export const SEX_KEYS = ["남", "여", "모름"];
+export const NO_GU = "교구 없음";
+export const TOP_N = 5;
+
+const t = (s: unknown): string => String(s ?? "").normalize("NFC").trim();
+
+// 분모 — ⚠️ 열린 결정(설계 §7 · 친구 2026-11-30 「결과를 보고 정한다」). 바꿀 곳은 이 함수와 BASE_LABEL 둘뿐.
+export const BASE_LABEL = "장년(교회학교·학생 제외)";
+export const inBase = (p: ApplyPerson): boolean => !KID_KIND2.includes(t(p.kind2));
+
+export function ageKey(age: unknown): string {
+  if (age === null || age === undefined || t(age) === "") return "나이 모름";
+  const a = Number(age);
+  if (!Number.isFinite(a) || a < 0) return "나이 모름";
+  if (a < 30) return "20대 이하";
+  if (a >= 80) return "80대 이상";
+  return Math.floor(a / 10) * 10 + "대";
+}
+export function sexKey(g: unknown): string {
+  const s = t(g);
+  return s.startsWith("남") ? "남" : s.startsWith("여") ? "여" : "모름";
+}
+export const guKey = (p: ApplyPerson): string => t(p.mok1) || NO_GU;
+export const teamKey = (committee: unknown, team: unknown): string => t(committee) + "|" + t(team);
+// 교인명부 소속 → 「화평 20목장」 — 신청 현황 who 와 같은 꼴(교적 창 ministryPerson 이 이 글을 읽는다 · applicantFromWho)
+export function whoOf(p: ApplyPerson): string {
+  const gu = t(p.mok1), mok = t(p.mok3);
+  if (mok.includes("남성")) return [gu, "남성목장"].filter(Boolean).join(" ");
+  const n = mokNumber(mok);
+  return [gu, n !== null ? n + "목장" : ""].filter(Boolean).join(" ");
+}
+// 신청 줄의 사람 열쇠 — 교적과 이어졌으면 교인ID, 아니면 이름 + 소속 글자(같은 분이 여러 팀에 내도 한 분)
+export const personKeyOf = (o: ApplyOrder): string =>
+  o.person_id !== null ? "p:" + o.person_id : "n:" + nameKey(o.name) + "|" + nameKey(o.who);
+export function cellOf(axis: string, p: ApplyPerson): string {
+  if (axis === "pos") return pickPerson(p).pos;
+  if (axis === "posDetail") return pickPerson(p).posDetail;
+  if (axis === "gu") return guKey(p);
+  if (axis === "age") return ageKey(p.age);
+  if (axis === "sex") return sexKey(p.gender);
+  return "";
+}
+
+const STATUS_KEY: Record<string, "apply" | "accept" | "appoint"> = { "신청완료": "apply", "접수완료": "accept", "임명확정": "appoint" };
+const zero = (): Counts => ({ apply: 0, accept: 0, appoint: 0, total: 0 });
+function addCount(c: Counts, status: string): void {
+  const k = STATUS_KEY[t(status)];
+  if (k) c[k]++;
+  c.total++;
+}
+const kstDay = (iso: string): string => {
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10) : "";
+};
+
+export type Prep = { live: ApplyOrder[]; dropped: number; testerRows: number; byId: Map<number, ApplyPerson> | null;
+  applied: Set<number>; applicantKeys: Set<string>; unlinkedKeys: Set<string>; served: Set<number> };
+// 넣는 줄 = 취소·미채택이 아니고(orderIsLive) 시험 참여자가 아닌 줄 · 사람 묶음 · 2026 섬긴 분(명부에 있는 분만)
+export function prep(input: ApplyInput): Prep {
+  let dropped = 0, testerRows = 0;
+  const live: ApplyOrder[] = [];
+  for (const o of input.orders) {
+    if (!orderIsLive(o.status)) { dropped++; continue; }
+    if (o.tester) { testerRows++; continue; }
+    live.push(o);
+  }
+  const byId = input.people ? new Map(input.people.map((p) => [p.person_id, p] as [number, ApplyPerson])) : null;
+  const applied = new Set<number>(), applicantKeys = new Set<string>(), unlinkedKeys = new Set<string>();
+  for (const o of live) {
+    const k = personKeyOf(o);
+    applicantKeys.add(k);
+    if (o.person_id !== null) applied.add(o.person_id); else unlinkedKeys.add(k);
+  }
+  const served = new Set<number>();
+  if (byId) for (const h of input.served2026) if (byId.has(h.person_id)) served.add(h.person_id);
+  return { live, dropped, testerRows, byId, applied, applicantKeys, unlinkedKeys, served };
+}
+
+function cellsBy(people: ApplyPerson[], keyOf: (p: ApplyPerson) => string, pr: Prep): Cell[] {
+  const m = new Map<string, Cell>();
+  for (const p of people) {
+    const k = keyOf(p);
+    const c = m.get(k) ?? { key: k, base: 0, applied: 0, served: 0 };
+    c.base++;
+    if (pr.applied.has(p.person_id)) c.applied++;
+    if (pr.served.has(p.person_id)) c.served++;
+    m.set(k, c);
+  }
+  return [...m.values()];
+}
+// 정한 차례(order)가 먼저 · 그 밖은 교인 많은 순 → 글자 순 · last 는 맨 끝
+function sortCells(cells: Cell[], order: string[], last = ""): Cell[] {
+  const rank = (k: string) => (k === last ? 2e9 : order.includes(k) ? order.indexOf(k) : 1e9);
+  return [...cells].sort((a, b) => rank(a.key) - rank(b.key) || b.base - a.base || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+type TeamRow = { key: string; committee: string; group: string; team: string; kind: "apply" | "appoint"; capacity: string } & Counts & { empty: boolean };
+function teamsOf(input: ApplyInput, live: ApplyOrder[]) {
+  const n = new Map<string, Counts>();
+  for (const o of live) {
+    const k = teamKey(o.committee, o.team);
+    const c = n.get(k) ?? zero();
+    addCount(c, o.status);
+    n.set(k, c);
+  }
+  const seen = new Set<string>();
+  const committees: { committee: string; teams: TeamRow[] }[] = [];
+  for (const c of input.catalog) {
+    const k = teamKey(c.committee, c.team);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    let g = committees.find((x) => x.committee === t(c.committee));
+    if (!g) { g = { committee: t(c.committee), teams: [] }; committees.push(g); }
+    const cnt = n.get(k) ?? zero();
+    const kind = t(c.kind) === "appoint" ? "appoint" : "apply";
+    g.teams.push({ key: k, committee: t(c.committee), group: t(c.group_name), team: t(c.team), kind, capacity: t(c.capacity_note),
+      ...cnt, empty: kind === "apply" && cnt.total === 0 });
+  }
+  const unknown: TeamRow[] = [...n.entries()].filter(([k]) => !seen.has(k)).map(([k, cnt]) => {
+    const i = k.indexOf("|");
+    return { key: k, committee: k.slice(0, i), group: "", team: k.slice(i + 1), kind: "apply" as const, capacity: "", ...cnt, empty: false };
+  }).sort((a, b) => b.total - a.total || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const all = committees.flatMap((g) => g.teams);
+  const top = [...all, ...unknown].filter((x) => x.total > 0).sort((a, b) => b.total - a.total).slice(0, TOP_N)
+    .map((x) => ({ key: x.key, committee: x.committee, team: x.team, total: x.total }));
+  return { committees, unknown, emptyCount: all.filter((x) => x.empty).length, top };
+}
+
+function daysOf(live: ApplyOrder[]) {
+  const m = new Map<string, { app: number; paper: number }>();
+  for (const o of live) {
+    const d = kstDay(o.created_at);
+    if (!d) continue;
+    const x = m.get(d) ?? { app: 0, paper: 0 };
+    if (o.source === "paper") x.paper++; else x.app++;
+    m.set(d, x);
+  }
+  let ca = 0, cp = 0;
+  return [...m.keys()].sort().map((day) => {
+    const x = m.get(day)!;
+    ca += x.app; cp += x.paper;
+    return { day, app: x.app, paper: x.paper, cumApp: ca, cumPaper: cp };
+  });
+}
+
+export function buildApplyStats(input: ApplyInput) {
+  const pr = prep(input);
+  const st = zero();
+  for (const o of pr.live) addCount(st, o.status);
+  const hasDir = !!input.people;
+  const base = hasDir ? input.people!.filter(inBase) : [];
+  const baseIds = new Set(base.map((p) => p.person_id));
+  const positions = hasDir ? sortCells(cellsBy(base, (p) => cellOf("pos", p), pr), POS_GROUPS).map((g) => ({
+    ...g, details: sortCells(cellsBy(base.filter((p) => cellOf("pos", p) === g.key), (p) => cellOf("posDetail", p), pr), []),
+  })) : null;
+  const servedApplied = [...pr.served].filter((id) => pr.applied.has(id)).length;
+  return {
+    year: input.year, sourceDate: input.sourceDate, now: input.now, baseLabel: BASE_LABEL,
+    summary: {
+      applicants: pr.applicantKeys.size, rows: pr.live.length,
+      status: { apply: st.apply, accept: st.accept, appoint: st.appoint },
+      unlinked: pr.unlinkedKeys.size, unlinkedRows: pr.live.filter((o) => o.person_id === null).length,
+      dropped: pr.dropped, testerRows: pr.testerRows,
+      base: hasDir ? base.length : null,
+      outsideBase: hasDir ? [...pr.applied].filter((id) => !baseIds.has(id)).length : null,
+      carry: hasDir ? { served: pr.served.size, applied: servedApplied, notyet: pr.served.size - servedApplied } : null,
+    },
+    positions,
+    gus: hasDir ? sortCells(cellsBy(base, guKey, pr), BE_GU, NO_GU) : null,
+    ages: hasDir ? sortCells(cellsBy(base, (p) => ageKey(p.age), pr), AGE_KEYS) : null,
+    sexes: hasDir ? sortCells(cellsBy(base, (p) => sexKey(p.gender), pr), SEX_KEYS) : null,
+    teams: teamsOf(input, pr.live),
+    days: daysOf(pr.live),
+  };
+}
