@@ -39,12 +39,14 @@ const kstDate = (iso) => {
 };
 
 // 📊 엑셀(xlsx · 친구 2026-11-30) — 부서 · 팀명 · 이름 · 직분 · 교구 · 목장 · 임명일. CSV 와 같은 차례(부서 → 팀 → 이름) · 같은 줄(화면에 보이는 것).
-//   목장은 「20목장」 → 20(수 · 엑셀에서 차례대로 거를 수 있게) · 남성 목장은 글자 그대로(「남성」·「남성1」). 번호는 싣지 않는다.
+//   목장은 「교구-두 자리」(「화평 1목장」 → 화평-01 · 친구 2026-11-30 — 글자로 줄 세워도 차례가 맞게) · 남성 목장은 화평-남성 · 소망-남성1. 번호는 싣지 않는다.
 export const XLSX_HEAD = ["부서", "팀명", "이름", "직분", "교구", "목장", "임명일"];
 export function mokCell(who) {
-  const rest = String(who || "").trim().split(/\s+/).slice(1).join(" ");
+  const parts = String(who || "").trim().split(/\s+/);
+  const gu = parts[0] || "", rest = parts.slice(1).join(" ");
+  if (!gu || !rest) return "";
   const m = /^(\d+)\s*목장$/.exec(rest);
-  return m ? Number(m[1]) : rest.replace(/목장$/, "");
+  return gu + "-" + (m ? m[1].padStart(2, "0") : rest.replace(/목장$/, ""));
 }
 export function xlsxAoa(rows) {
   const body = [...rows]
