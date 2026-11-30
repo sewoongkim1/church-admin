@@ -45,6 +45,12 @@ test("요약 카드 — 명부가 없으면 2026 칸은 「—」 · 누르지 �
   assert.equal(carryNote(d), "");
 });
 
+test("요약 카드 — 2026 섬긴 분이 0명이면 「없어요」 · 누르지 않는다", () => {
+  const d = buildApplyStats(IN({ people: [P(1)], orders: [O(1, { person_id: 1 })], served2026: [] }));
+  const c = summaryCards(d)[3];
+  assert.deepEqual([c.value, c.sub, c.act], ["0분", "2026에 섬기신 분이 없어요", false]);
+});
+
 test("한눈에 — 분모 30 미만 · 직분 없음 · 교구 없음은 빼고, 뽑을 것이 없으면 줄이 없다", () => {
   const people = [...many(30, 1, { position: "안수집사", position_detail: "시무안수집사", mok1: "믿음" }),
     ...many(30, 101, { position: "권사", position_detail: "시무권사", mok1: "소망" }),
@@ -56,6 +62,15 @@ test("한눈에 — 분모 30 미만 · 직분 없음 · 교구 없음은 빼고
   assert.deepEqual(insightLines(buildApplyStats(IN({ people: [P(1)] }))), []);
 });
 
+test("한눈에 — 직분 없음 · 교구 없음이 분모가 커도 뽑히지 않는다", () => {
+  const people = [...many(30, 1, { position: "", position_detail: "", mok1: "" }),
+    ...many(30, 101, { position: "안수집사", position_detail: "시무안수집사", mok1: "믿음" })];
+  const d = buildApplyStats(IN({ people, orders: [O(1, { person_id: 101 })] }));
+  const lines = insightLines(d);
+  assert.ok(lines.length > 0);
+  assert.ok(!lines.some((l) => l.includes("직분 없음") || l.includes("교구 없음")), lines.join(" / "));
+});
+
 test("셈 — 첫 줄은 분모 · 뺀 것 · 분모 밖은 있을 때만 · 기준 시각은 한국 시각", () => {
   const d = buildApplyStats(IN({ people: [P(1), P(2, { kind2: "학생" })],
     orders: [O(1, { person_id: 2 }), O(2, { status: "취소" }), O(3, { tester: true })] }));
@@ -64,13 +79,15 @@ test("셈 — 첫 줄은 분모 · 뺀 것 · 분모 밖은 있을 때만 · 기
   assert.ok(h.includes("뺀 것: 취소·미채택 1건 · 🧪 시험 참여자 1건"));
   assert.ok(h.includes("분모 밖(교회학교·학생 또는 명부에 없음) 신청 1분은 직분·교구·나이 칸에서 뺐어요"));
   assert.ok(h.includes("교인명부 기준일 2026-11-30"));
-  assert.ok(h.includes("기준 시각 2026-12-05 09:00"));
+  assert.ok(h.includes("기준 시각 2026-12-05 09:00 (한국 시각)"));
   assert.equal(howLines(buildApplyStats(IN({ people: null })))[0], "분모: " + NO_DIR);
+  assert.ok(!howLines(buildApplyStats(IN({ people: [P(1)], now: "x" }))).some((l) => l.startsWith("기준 시각")));
 });
 
 test("날짜 줄 · 팀 표시 · 창 제목 · 상태 줄임 · 명단 한 줄", () => {
   assert.deepEqual(dayRows([{ day: "2026-12-03", app: 1, paper: 1, cumApp: 1, cumPaper: 1 }, { day: "2026-12-04", app: 2, paper: 0, cumApp: 3, cumPaper: 1 }]),
     [{ day: "12/03", add: 2, app: 1, paper: 1, cum: 2, wApp: 25, wPaper: 25 }, { day: "12/04", add: 2, app: 2, paper: 0, cum: 4, wApp: 75, wPaper: 25 }]);
+  assert.deepEqual(dayRows([]), []);
   assert.equal(teamBadge({ kind: "appoint", empty: false }), "임명직");
   assert.equal(teamBadge({ kind: "apply", empty: true }), "빈자리");
   assert.equal(teamBadge({ kind: "apply", empty: false }), "");
@@ -83,4 +100,6 @@ test("날짜 줄 · 팀 표시 · 창 제목 · 상태 줄임 · 명단 한 줄"
     { sub: "화평 20목장 · 시무권사", extra: "찬양팀(신청) · 성가대(임명)" });
   assert.deepEqual(peopleLine({ name: "나", who: "기쁨 3목장", served: [{ committee: "a", team: "안내팀" }] }),
     { sub: "기쁨 3목장", extra: "2026: 안내팀" });
+  assert.deepEqual(peopleLine({ name: "다", who: "기쁨 3목장", served: [] }), { sub: "기쁨 3목장", extra: "" });
+  assert.deepEqual(peopleLine({ name: "라", who: "기쁨 3목장", teams: [] }), { sub: "기쁨 3목장", extra: "" });
 });

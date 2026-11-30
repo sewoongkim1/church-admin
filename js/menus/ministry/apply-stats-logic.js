@@ -24,7 +24,7 @@ export function summaryCards(d) {
     { key: "applicants", title: "신청한 분", value: num(s.applicants) + "분", sub: "건수 " + num(s.rows) + "건" },
     { key: "status", title: "상태(건)", value: `신청 ${num(s.status.apply)} · 접수 ${num(s.status.accept)} · 임명 ${num(s.status.appoint)}`, sub: "취소·미채택·시험 참여자는 빼고" },
     { key: "unlinked", title: "교적 못 맞춤", value: num(s.unlinked) + "분", sub: "직분·교구로 나뉘지 않아요" },
-    c ? { key: "carry", title: CARRY_TITLE, value: num(c.notyet) + "분", sub: `2026에 섬기신 ${num(c.served)}분 중 ${pctText(c.notyet, c.served)}`, act: c.notyet > 0 }
+    c ? { key: "carry", title: CARRY_TITLE, value: num(c.notyet) + "분", sub: c.served ? `2026에 섬기신 ${num(c.served)}분 중 ${pctText(c.notyet, c.served)}` : "2026에 섬기신 분이 없어요", act: c.notyet > 0 }
       : { key: "carry", title: CARRY_TITLE, value: "—", sub: NO_DIR },
   ];
 }
@@ -34,12 +34,13 @@ export function carryNote(d) {
 }
 
 // 「한눈에」 — 규칙으로 뽑는 문장(AI 아님). 동률이면 앞 차례(서버가 정한 차례)가 이긴다.
+const ratio = (c) => c.applied / c.base;   // 견줄 때는 반올림한 pct 가 아니라 정확한 비율로
 export function insightLines(d) {
   const out = [];
   if (d.positions) {
     const det = d.positions.flatMap((g) => g.details).filter((c) => c.key !== "직분 없음" && c.base >= INSIGHT_MIN);
     if (det.length) {
-      const low = det.reduce((a, c) => (pct(c.applied, c.base) < pct(a.applied, a.base) ? c : a));
+      const low = det.reduce((a, c) => (ratio(c) < ratio(a) ? c : a));
       out.push(`신청률이 가장 낮은 직분: ${low.key} ${pctText(low.applied, low.base)} (${num(low.applied)}/${num(low.base)}분)`);
     }
   }
@@ -47,7 +48,7 @@ export function insightLines(d) {
   if (d.gus) {
     const gs = d.gus.filter((c) => c.key !== NO_GU && c.base >= INSIGHT_MIN);
     if (gs.length) {
-      const hi = gs.reduce((a, c) => (pct(c.applied, c.base) > pct(a.applied, a.base) ? c : a));
+      const hi = gs.reduce((a, c) => (ratio(c) > ratio(a) ? c : a));
       out.push(`신청률이 가장 높은 교구: ${hi.key} ${pctText(hi.applied, hi.base)}`);
     }
   }
@@ -64,7 +65,8 @@ export function howLines(d) {
   if (s.outsideBase) out.push(`분모 밖(교회학교·학생 또는 명부에 없음) 신청 ${num(s.outsideBase)}분은 직분·교구·나이 칸에서 뺐어요`);
   out.push("종이 명단은 실제 신청일이 아니라 올린 날로 잡혀요");
   out.push("2026 비교는 2026 사역 이력 가운데 교적과 이어진 줄만 써요(그 앞 해는 쓰지 않아요)");
-  out.push("기준 시각 " + kstTime(d.now));
+  const t = kstTime(d.now);
+  if (t) out.push("기준 시각 " + t + " (한국 시각)");
   return out;
 }
 
@@ -82,7 +84,7 @@ export function cellTitle(axis, value) {
 }
 export function peopleLine(r) {
   const sub = [r.who, r.posDetail].filter(Boolean).join(" · ");
-  const extra = r.teams ? r.teams.map((x) => `${x.team}(${statusShort(x.status)})`).join(" · ")
-    : r.served ? "2026: " + r.served.map((x) => x.team).join(" · ") : "";
+  const extra = r.teams && r.teams.length ? r.teams.map((x) => `${x.team}(${statusShort(x.status)})`).join(" · ")
+    : r.served && r.served.length ? "2026: " + r.served.map((x) => x.team).join(" · ") : "";
   return { sub, extra };
 }
