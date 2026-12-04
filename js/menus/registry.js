@@ -4,7 +4,7 @@
 // 줄 차례 = 왼쪽 메뉴·처음 화면의 차례. 묶음(group)이 대분류, 줄이 중분류다 — 한 묶음의 줄은 붙여 둔다.
 // 교인명부가 맨 위(친구 2026-09-30).
 export const MENUS = [
-  { id: "people", group: "교인명부", icon: "🔎", label: "교인 찾기", desc: "이름·전화 뒷자리로 찾기 · 사진 · 내려받기",
+  { id: "people", group: "교인명부", icon: "🔎", label: "교인 찾기", desc: "이름·전화 뒷자리·목장으로 찾기 · 사진 · 내려받기",
     role: "directory", load: () => import("./people/search.js") },
   { id: "people-stats", group: "교인명부", icon: "📊", label: "교인 현황", desc: "교구별 인원·가구 · 직분·부서·연령대별 인원",
     role: "directory", load: () => import("./people/stats.js") },

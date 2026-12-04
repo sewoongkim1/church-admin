@@ -1,4 +1,4 @@
-// 🔎 교인 찾기 (2026-09-29) — 이름·전화 뒷자리로 찾기 · 거르기 · 한 분 자세히 · 찾은 명단 내려받기.
+// 🔎 교인 찾기 (2026-09-29) — 이름·전화 뒷자리·목장(「화평-20」 · 2026-12-04 · 서버 people-query.ts mokPattern)으로 찾기 · 거르기 · 한 분 자세히 · 찾은 명단 내려받기.
 // ⚠️ 찾기·보기·내려받기는 서버가 모두 기록한다(바꾼 기록 → 「교인명부 기록」).
 // ⚠️ 사진 주소는 10분 뒤 만료된다 — 목록 사진은 바로 불러오고(eager), 못 불러오면 이름 첫 글자로 바꾼다.
 //    자세히 보기는 열 때마다 서버가 새 주소를 준다.
@@ -168,7 +168,7 @@ export async function render(el, { call, query }) {
   }
   el.innerHTML = TITLE + `<p class="pp-src muted"></p><p class="pp-famon" hidden></p>
     <form class="pp-form" autocomplete="off">
-      <input type="search" class="search a-search" name="q" placeholder="이름 또는 전화 뒷자리 4개" aria-label="찾기">
+      <input type="search" class="search a-search" name="q" placeholder="이름 · 전화 뒷자리 · 목장(화평-20)" aria-label="찾기 — 이름, 전화 뒷자리 4개, 목장(예: 화평-20)">
       <div class="pp-filters">${PICKS.map(([k, l]) => pickHtml(k, l)).join("")}
         <button type="button" class="pp-nophoto" data-act="nophoto-off" hidden
           aria-label="사진 없는 분만 보는 중 — 눌러서 풀기"><span class="pp-np-i" aria-hidden="true">📷</span> 사진 없는 분만 <span class="pp-np-x" aria-hidden="true">✕</span></button></div>
