@@ -1457,6 +1457,7 @@ async function posExprOf(s: Search): Promise<string | null | undefined> {
 function peopleFilter(q: any, s: Search, pos: string | null | undefined) {
   if (s.name) q = q.ilike("name_key", `%${s.name}%`);
   if (s.tail) q = q.ilike("phone_digits", `%${s.tail}%`);
+  if (s.mok) q = q.ilike("mok3", s.mok);   // 목장으로 찾기(2026-12-04) — 「화평-20%」 꼴 앞머리 · people-query.ts mokPattern
   // 거르기 넷은 여러 개(.in) — 빈 배열이면 거르지 않는다. 값의 " \ 는 parseSearch 가 이미 막았다(.in() 이 이스케이프 안 함)
   for (const k of FILTER_KEYS) if (s[k].length) q = q.in(k, s[k]);
   if (pos === null) q = q.eq("person_id", -1);

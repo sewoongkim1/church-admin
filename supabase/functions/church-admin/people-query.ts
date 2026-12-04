@@ -16,6 +16,8 @@ export type Dir = "asc" | "desc";
 
 export type Search = {
   name: string; tail: string; mok1: string[]; kind2: string[]; kind3: string[]; position: string[]; noPhoto: boolean;
+  // 목장으로 찾기(2026-12-04) — 교적 목장 칸(mok3)의 ilike 앞머리(「화평-20%」) · 검색어가 목장이 아니면 "" (mokPattern)
+  mok: string;
   // 직분 고르기(2026-11-28) — 성도 묻기와 같은 값(「장로 전체」 꼴 또는 세부 직분). 화면은 이것을 보낸다(position 은 옛 화면 몫).
   posPick: string[];
   household: number | null;   // 가족 보기 — 신앙세대주의 교인ID
@@ -52,13 +54,28 @@ function pick<T extends string>(v: unknown, allowed: readonly T[], dflt: T): T |
   return typeof v === "string" && (allowed as readonly string[]).includes(v) ? v as T : null;
 }
 
-// 검색어 하나로 이름과 전화 뒷자리를 가른다 — 숫자(띄어쓰기·- 빼고)만 4~11자리면 전화, 그 밖은 이름.
+// 목장으로 찾기(2026-12-04 친구 「교인찾기에서 목장(예 화평-20)으로 찾는 기능도」) — 검색어가 목장이면 교적 목장 칸(mok3)의
+// ilike 앞머리를 돌려준다. 받는 꼴: 「화평-20」·「화평20」·「화평 20」·「화평-20목장」·「화평-2」(→ 02) · 「소망-남성」(남성1·남성2 모두) ·
+// 「소망-남성1」·「은혜-남성목장」. 운영 교적의 목장 칸은 「화평-20목장」(두 자리 · 01 부터)·「믿음-남성」·「소망-남성2」·「은혜-남성목장」 꼴이다(2026-12-04 셈).
+//   교구는 CARD_GU 일곱만 — 청년부·새가족은 목장 칸 꼴이 달라(「청년-03」·「9월」) 이름으로 찾던 대로 둔다.
+//   앞머리는 교구(정해진 일곱)·숫자·「남성」으로만 만든다 — 사용자 글자가 ilike 의 % _ 로 들어가지 않는다.
+//   ⚠️ 숫자는 두 자리로 채운다(「화평-2」 → 「화평-02%」) — 「화평-2%」 로 두면 화평-20~29 목장이 함께 걸린다.
+export function mokPattern(raw: string): string {
+  const t = String(raw ?? "").normalize("NFC").replace(/\s+/g, "");
+  const m = new RegExp(`^(${CARD_GU.join("|")})-?(?:(\\d{1,3})|남성(\\d?))(?:목장)?$`).exec(t);
+  if (!m) return "";
+  if (m[2] !== undefined) return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}%`;
+  return `${m[1]}-남성${m[3] ?? ""}%`;
+}
+
+// 검색어 하나로 목장 · 전화 뒷자리 · 이름을 가른다 — 목장 꼴(mokPattern)이면 목장, 숫자(띄어쓰기·- 빼고)만 4~11자리면 전화, 그 밖은 이름.
 // 이름은 한글·영문·숫자·- 만 남긴다(ilike 의 % _ 가 사용자 글자로 들어가지 않게).
 export function parseSearch(b: any): { ok: true; s: Search } | { ok: false; error: string } {
   const raw = clean(b?.q, 40);
+  const mok = mokPattern(raw);
   const digits = raw.replace(/[\s-]/g, "");
-  const tail = /^\d{4,11}$/.test(digits) ? digits : "";
-  const name = tail ? "" : raw.replace(/[^가-힣A-Za-z0-9-]/g, "");   // - 는 남긴다(시험 이름 ca-test-… · ilike 에 무해)
+  const tail = !mok && /^\d{4,11}$/.test(digits) ? digits : "";
+  const name = mok || tail ? "" : raw.replace(/[^가-힣A-Za-z0-9-]/g, "");   // - 는 남긴다(시험 이름 ca-test-… · ilike 에 무해)
   const page = b?.page === undefined || b?.page === null ? 0 : Number(b.page);
   if (!Number.isSafeInteger(page) || page < 0 || page > 1000) return { ok: false, error: "invalid" };
   const hv = b?.household;
@@ -75,7 +92,7 @@ export function parseSearch(b: any): { ok: true; s: Search } | { ok: false; erro
   }
   const posPick = cleanList(b?.posPick, PICK_MAX, 80);
   if (!posPick) return { ok: false, error: "invalid" };
-  return { ok: true, s: { name, tail, mok1: f.mok1, kind2: f.kind2, kind3: f.kind3, position: f.position,
+  return { ok: true, s: { name, tail, mok, mok1: f.mok1, kind2: f.kind2, kind3: f.kind3, position: f.position,
     posPick, noPhoto: b?.noPhoto === true, household, page, sort, dir } };
 }
 

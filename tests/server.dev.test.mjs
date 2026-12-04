@@ -1103,6 +1103,19 @@ test("교인명부: 찾기(이름·전화 뒷자리·사진 없음) · 한 분 �
   const fam = await call(d, "peopleSearch", { household: 990000001 });
   assert.deepEqual(fam.body.rows.map((x) => x.person_id).sort(), [990000001, 990000002]);
   assert.equal((await call(d, "peopleSearch", { household: "x" })).body.error, "invalid");
+  // 목장으로 찾기(2026-12-04) — 개발 가짜 명부의 목장(「화평-NN목장」 꼴)을 하나 골라 「화평-N」·「화평 N목장」으로 찾는다.
+  //   index.ts peopleFilter 의 mok3 줄이 빠지면 목장 글자가 이름으로도 전화로도 안 가 아무 조건 없이 모두가 나온다 → 다른 목장이 섞여 깨진다.
+  const hwa = (await call(d, "peopleSearch", { mok1: ["화평"] })).body.rows || [];
+  const mk = hwa.map((x) => x.mok3).find((m) => /^화평-\d\d목장$/.test(m));
+  if (mk) {
+    const n = Number(mk.slice(3, 5));
+    for (const q of [`화평-${n}`, `화평 ${n}목장`]) {
+      const r = await call(d, "peopleSearch", { q });
+      assert.equal(r.body.ok, true, JSON.stringify(r.body));
+      assert.ok(r.body.rows.length > 0, q + " — 아무도 안 나왔다");
+      assert.ok(r.body.rows.every((x) => x.mok3 === mk), q + " — 다른 목장이 섞였다");
+    }
+  } else console.log("목장 찾기 시험: 개발 명부에 화평 목장이 없어 건너뜀");
 
   const one = await call(d, "peoplePerson", { id: 990000001 });
   assert.equal(one.body.ok, true, JSON.stringify(one.body));

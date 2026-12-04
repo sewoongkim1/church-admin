@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSearch, searchDetail, sortOrder, ageBand, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_MAX, CARD_GU, posPickFilter } from "../supabase/functions/church-admin/people-query.ts";
+import { parseSearch, mokPattern, searchDetail, sortOrder, ageBand, statsOf, PAGE_SIZE, PHOTO_TTL, FILTER_MAX, CARD_GU, posPickFilter } from "../supabase/functions/church-admin/people-query.ts";
 import { askOptions, buildAskData } from "../supabase/functions/church-admin/ask-people.ts";
 
 test("parseSearch — 숫자 4자리 이상은 전화 뒷자리, 그 밖은 이름(글자·숫자·- 만)", () => {
@@ -26,6 +26,36 @@ test("parseSearch — 숫자 4자리 이상은 전화 뒷자리, 그 밖은 이�
   assert.equal(parseSearch({ household: -1 }).ok, false);
   assert.equal(PAGE_SIZE, 50);
   assert.equal(PHOTO_TTL, 600);   // 사진 주소 10분 — 설계 값
+});
+
+// 목장으로 찾기(2026-12-04 친구 「교인찾기에서 목장(예 화평-20)으로 찾는 기능도」) — 교적 목장 칸은 「화평-20목장」 꼴(두 자리)
+test("parseSearch — 목장(화평-20 꼴)은 목장 칸 앞머리로 · 이름·전화로 찾지 않는다", () => {
+  for (const q of ["화평-20", "화평20", "화평 20", "화평-20목장", "화평 20 목장", " 화평-020 "]) {
+    const s = parseSearch({ q }).s;
+    assert.equal(s.mok, "화평-20%", q);
+    assert.equal(s.name, "", q);
+    assert.equal(s.tail, "", q);
+  }
+  // 한 자리는 두 자리로 채운다 — 「화평-2%」 면 화평-20~29 목장이 함께 걸린다
+  assert.equal(parseSearch({ q: "화평-2" }).s.mok, "화평-02%");
+  assert.equal(parseSearch({ q: "기쁨1목장" }).s.mok, "기쁨-01%");
+  // 남성 목장 — 「소망-남성」은 남성1·남성2 모두 · 번호를 주면 그 목장
+  assert.equal(parseSearch({ q: "소망-남성" }).s.mok, "소망-남성%");
+  assert.equal(parseSearch({ q: "소망 남성1" }).s.mok, "소망-남성1%");
+  assert.equal(parseSearch({ q: "은혜-남성목장" }).s.mok, "은혜-남성%");
+  // 일곱 교구 모두
+  for (const g of CARD_GU) assert.equal(parseSearch({ q: `${g}-7` }).s.mok, `${g}-07%`, g);
+  // 목장이 아닌 것은 예전 그대로 — 교구 이름만 · 다른 교구(청년부 등) · 숫자 넷 이상 · 전화 · 이름
+  assert.deepEqual([parseSearch({ q: "화평" }).s.mok, parseSearch({ q: "화평" }).s.name], ["", "화평"]);
+  assert.deepEqual([parseSearch({ q: "청년-3" }).s.mok, parseSearch({ q: "청년-3" }).s.name], ["", "청년-3"]);
+  assert.equal(parseSearch({ q: "화평-1234" }).s.mok, "");
+  assert.equal(parseSearch({ q: "5678" }).s.mok, "");
+  assert.equal(parseSearch({ q: "5678" }).s.tail, "5678");
+  assert.equal(parseSearch({ q: "김화평" }).s.mok, "");
+  assert.equal(parseSearch({}).s.mok, "");
+  // 앞머리에는 교구·숫자·「남성」만 — ilike 의 % _ 는 끝의 % 하나뿐
+  assert.equal(mokPattern("화평-%"), "");
+  assert.equal(mokPattern("화평-_1"), "");
 });
 
 test("parseSearch — 거르기 넷은 여러 개(배열) · 다듬기 · 겹침 · 50개 · 따옴표/역슬래시는 invalid", () => {
