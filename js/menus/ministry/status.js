@@ -184,6 +184,7 @@ export async function render(el, { call }) {
       return;
     }
     if (d.status) r.status = d.status;
+    if (r.status === "임명확정" && before !== "임명확정") r.decided_at = new Date().toISOString();   // 서버가 지금으로 찍은 임명일 — 딱지 「임명 (12/19)」
     // 옛 서버(결정 때 번호를 지우던 판 · 2026-10-01 전)의 답이면 카드 번호를 지우고 교적 표시를 서버가 다시 센 값으로(clearPhone) — 지금 서버는 phoneCleared 가 늘 false
     if (d.phoneCleared) clearPhone(r, d.church);
     if (note !== undefined) r.note = note;
@@ -219,6 +220,7 @@ export async function render(el, { call }) {
         const d = await call("ministrySetStatus", { id: r.id, status: to, expect: before, ...(note !== undefined ? { note } : {}) });
         if (!d.ok) { fail = d; break; }
         r.status = d.status || to;
+        if (r.status === "임명확정" && before !== "임명확정") r.decided_at = new Date().toISOString();   // 서버가 지금으로 찍은 임명일
         if (d.phoneCleared) clearPhone(r, d.church);
         if (note !== undefined) r.note = note;
         done++;

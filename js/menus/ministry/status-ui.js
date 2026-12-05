@@ -4,7 +4,7 @@
 // ⚠️ ui.js dialog 의 본문은 white-space:pre-line 이다 — dialog 에 넘기는 html 에는 줄바꿈 글자를 넣지 않는다.
 // 이름을 누르면 교적 창(2026-09-30) — 카드·표·사람별 묶음 머리의 이름이 단추(person-link.js · 열쇠 = 신청 id). 확인 창 안의 이름은 글자 그대로.
 import { esc, dialog } from "../../core/ui.js";
-import { STATES, SHORT, CLS, personKey, teamKey, dupOthers, bulkTargets, groupByPerson, appointNote, posOf } from "./status-logic.js";
+import { STATES, SHORT, CLS, personKey, teamKey, dupOthers, bulkTargets, groupByPerson, appointNote, posOf, statusLabel } from "./status-logic.js";
 import { churchBadgeHtml } from "../people/church-badge.js";
 import { personLinkHtml } from "./person-link.js";
 
@@ -43,7 +43,7 @@ function statusMenuHtml(r) {
   const cls = CLS[r.status] || "";
   const id = esc(r.id);
   return `<div class="pl-drop">
-        <button type="button" class="pl-sel ${cls}" data-act="drop" data-id="${id}" aria-haspopup="listbox" aria-expanded="false">${esc(short(r.status))}</button>
+        <button type="button" class="pl-sel ${cls}" data-act="drop" data-id="${id}" aria-haspopup="listbox" aria-expanded="false">${esc(statusLabel(r))}</button>
         <div class="pl-menu" role="listbox">
           ${STATES.map((x) => `<button type="button" class="pl-opt ${CLS[x]}${x === r.status ? " on" : ""}" data-act="set" data-id="${id}" data-st="${esc(x)}" role="option">${esc(short(x))}</button>`).join("")}
           <button type="button" class="pl-opt pl-del" data-act="del" data-id="${id}" role="option">🗑 삭제</button>
@@ -117,7 +117,7 @@ export function rowsHtml(list, mainOf, subOf, extraOf, churchOf) {
     const ex = extraOf ? extraOf(r) : "";
     const cb = churchOf ? churchOf(r) : "";
     return `<span class="mn-rowi ${cls}"><span class="mn-rowi-top"><span class="mn-rowi-t"><b>${esc(mainOf(r))}</b><small>${esc(subOf(r))}</small></span>` +
-      `<span class="mn-rowi-st ${cls}">${esc(short(r.status))}</span></span>` +
+      `<span class="mn-rowi-st ${cls}">${esc(statusLabel(r))}</span></span>` +
       (cb ? `<span class="mn-rowi-cb">${cb}</span>` : "") +
       (ex ? `<span class="mn-rowi-ex mn-phone-line">${ex}</span>` : "") + `</span>`;
   }).join("")}</span>`;

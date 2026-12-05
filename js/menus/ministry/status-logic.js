@@ -4,6 +4,22 @@ export const STATES = ["신청완료", "접수완료", "임명확정", "취소"]
 export const SHORT = { "신청완료": "신청", "접수완료": "접수", "임명확정": "임명", "미채택": "미채택", "취소": "취소" };
 export const CLS = { "신청완료": "s1", "접수완료": "s2", "임명확정": "s3", "미채택": "s4", "취소": "s4" };
 
+// 임명 월/일 — 한국 날짜 「12/19」(앞 0 없음 · 친구 2026-12-05 「(12/19) 이런 형식으로」). 읽을 수 없으면 빈 글.
+//   신청 현황 딱지(statusLabel)와 임명현황 엑셀 임명일 칸이 함께 쓴다.
+export function kstMonthDay(iso) {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const d = new Date(t + 9 * 3600 * 1000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
+// 상태 딱지 글 — 임명이면 「임명 (12/19)」(decided_at · 서버가 임명할 때 찍는다). 날짜가 없거나 다른 상태면 짧은 이름 그대로
+export function statusLabel(r) {
+  const s = SHORT[r.status] || r.status;
+  const md = r.status === "임명확정" ? kstMonthDay(r.decided_at) : "";
+  return md ? `${s} (${md})` : s;
+}
+
 export const kstToday = (now) => new Date(now.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
 export function rangeDates(range, from, to, now) {

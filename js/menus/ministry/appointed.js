@@ -8,7 +8,7 @@ import { esc, toast, errorText, busy } from "../../core/ui.js";
 import { loadXlsx } from "../../core/xlsx.js";
 import { openChurchPerson } from "../bibleevent/person-popup.js";
 import { PERSON_ACTION, personLinkHtml, rowAsk } from "./person-link.js";
-import { posOf } from "./status-logic.js";
+import { posOf, kstMonthDay } from "./status-logic.js";
 
 // 성경암송 앱(app.js GU_LIST)과 같게 — 교구 차례
 const GU_LIST = ["믿음", "소망", "사랑", "섬김", "은혜", "화평", "기쁨", "새가족"];
@@ -37,14 +37,11 @@ const kstDate = (iso) => {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? "" : new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 };
-// 엑셀 임명일은 「(12/19)」 꼴(친구 2026-12-05) — 한국 날짜의 월/일 · 앞 0 없음. CSV 는 「2026-12-19」 그대로.
-const kstMonthDay = (iso) => {
-  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(kstDate(iso));
-  return m ? `(${Number(m[1])}/${Number(m[2])})` : "";
-};
+// 엑셀 임명일은 「(12/19)」 꼴(친구 2026-12-05) — 한국 날짜의 월/일 · 앞 0 없음(kstMonthDay · status-logic.js). CSV 는 「2026-12-19」 그대로.
+const xlsxDay = (iso) => { const md = kstMonthDay(iso); return md ? `(${md})` : ""; };
 
 // 📊 엑셀(xlsx · 친구 2026-11-30) — 부서 · 팀명 · 이름 · 직분 · 교구 · 목장 · 임명일. CSV 와 같은 차례(부서 → 팀 → 이름) · 같은 줄(화면에 보이는 것).
-//   임명일은 「(12/19)」 꼴(친구 2026-12-05 · kstMonthDay).
+//   임명일은 「(12/19)」 꼴(친구 2026-12-05 · xlsxDay).
 //   목장은 「교구-두 자리」(「화평 1목장」 → 화평-01 · 친구 2026-11-30 — 글자로 줄 세워도 차례가 맞게) · 남성 목장은 화평-남성 · 소망-남성1. 번호는 싣지 않는다.
 export const XLSX_HEAD = ["부서", "팀명", "이름", "직분", "교구", "목장", "임명일"];
 export function mokCell(who) {
@@ -58,7 +55,7 @@ export function xlsxAoa(rows) {
   const body = [...rows]
     .sort((a, b) => byKo(a.committee, b.committee) || byKo(a.team, b.team) || byKo(a.name, b.name))
     .map((r) => [r.committee || "", r.team || "", r.name || "", posOf(r), String(r.who || "").trim().split(/\s+/)[0] || "",
-      mokCell(r.who), kstMonthDay(r.decided_at)]);
+      mokCell(r.who), xlsxDay(r.decided_at)]);
   return [XLSX_HEAD, ...body];
 }
 

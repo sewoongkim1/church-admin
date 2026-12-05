@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STATES, SHORT, kstToday, rangeDates, filterRows, personKey, teamKey, dupMap, dupOthers, teamCounts, statusCounts, phoneClearCount }
+import { STATES, SHORT, kstToday, rangeDates, filterRows, personKey, teamKey, dupMap, dupOthers, teamCounts, statusCounts, phoneClearCount, kstMonthDay, statusLabel }
   from "../js/menus/ministry/status-logic.js";
 
 const R = (o) => ({ id: 1, name: "", who: "", position: "", committee: "", team: "", option: "", status: "신청완료", at: "2026-09-20", phone: "", ...o });
@@ -63,4 +63,15 @@ test("phoneClearCount — 결정된(임명·미채택·취소) 신청 가운데 
   assert.equal(phoneClearCount(rows), 3);
   assert.equal(phoneClearCount([]), 0);
   assert.equal(phoneClearCount(null), 0);
+});
+
+test("임명 월/일(친구 2026-12-05 「(12/19) 이런 형식으로」) — 상태 딱지 「임명 (12/19)」 · 한국 날짜 · 앞 0 없음 · 임명에만", () => {
+  assert.equal(kstMonthDay("2026-12-19T03:00:00+00:00"), "12/19");
+  assert.equal(kstMonthDay("2026-12-18T15:00:00+00:00"), "12/19");   // 한국 0시 = 전날 15시(UTC)
+  assert.equal(kstMonthDay("2027-01-04T20:00:00Z"), "1/5");
+  for (const v of [null, undefined, "", "엉뚱한 값"]) assert.equal(kstMonthDay(v), "", String(v));
+  assert.equal(statusLabel({ status: "임명확정", decided_at: "2026-12-19T03:00:00Z" }), "임명 (12/19)");
+  assert.equal(statusLabel({ status: "임명확정", decided_at: null }), "임명");
+  assert.equal(statusLabel({ status: "취소", decided_at: "2026-12-19T03:00:00Z" }), "취소");   // 취소는 날짜 없이
+  assert.equal(statusLabel({ status: "접수완료" }), "접수");
 });
