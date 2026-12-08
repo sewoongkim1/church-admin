@@ -4,6 +4,7 @@
 //   성경암송 api 프록시(staffVerseSave·verseNextNo·verseMeta·sermonJobCreate·sermonJobs·sermonJobRetry·sermonStaffList·sermonStaffSave·sermonDelete).
 //   역할 content(삭제만 super). ⚠️ ②는 GitHub 워크플로를 성경암송 api 가 깨운다(여기선 안 건드림).
 import { esc, toast, dialog, busy, errorText } from "../../core/ui.js";
+import { refFullOf, refMismatch } from "./verse-ref-logic.js";
 
 const TITLE = `<h2 class="page-title">⛪ 설교·찬양</h2>`;
 const CATS = ["주일설교", "월삭예배", "금요성령집회", "새벽기도회", "송구영신예배", "특별집회", "청년예배"];
@@ -35,7 +36,7 @@ export async function render(el, { me, call }) {
         </div>
         <div class="sm-row" style="margin-top:12px">
           <label class="field"><span>구절(짧게 · 예: 요 3:16)</span><input id="sv-ref" maxlength="60"></label>
-          <label class="field"><span>구절(길게 · 선택)</span><input id="sv-reff" maxlength="120"></label>
+          <label class="field"><span>구절(길게 · 짧게 넣으면 저절로 채워져요)</span><input id="sv-reff" maxlength="120"></label>
         </div>
         <label class="field" style="margin-top:12px"><span>본문</span><input id="sv-text" maxlength="2000"></label>
         <label class="field"><span>영문 구절(NIV · 선택)</span><input id="sv-ref-en" maxlength="120"></label>
@@ -87,8 +88,25 @@ export async function render(el, { me, call }) {
         $("sv-status").textContent = "영문을 만들었어요. 확인하고 고치셔도 돼요.";
       });
     });
+    // 짧은 이름 → 긴 이름(2026-12-08 친구) — 12-05 49번이 「고전 13:4」 / 「…13장 14절」로 저장된 뒤.
+    //   긴 칸이 비었거나 마지막으로 채워 준 값 그대로일 때만 따라 바꾼다 — 담당자가 손으로 고치면 그 뒤로는 덮어쓰지 않는다
+    //   (긴 칸을 비우면 다시 따라간다). 못 알아들으면 ""(긴 칸이 저절로 채운 값이었으면 함께 비운다).
+    let lastAuto = "";
+    $("sv-ref").addEventListener("input", () => {
+      const cur = $("sv-reff").value;
+      if (cur !== "" && cur !== lastAuto) return;
+      lastAuto = refFullOf($("sv-ref").value);
+      $("sv-reff").value = lastAuto;
+    });
     $("sv-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      // 저장 전 마지막 확인 — 두 이름의 장·절(또는 책)이 다르면 묻는다(손으로 고친 긴 이름의 오타)
+      const sRef = $("sv-ref").value.trim(), fRef = $("sv-reff").value.trim();
+      if (refMismatch(sRef, fRef)) {
+        const go = await dialog({ title: "구절 이름이 서로 달라요", text: `짧은 이름은 「${sRef}」인데 긴 이름은 「${fRef}」이에요. 그대로 저장할까요?`,
+          ok: "그대로 저장", cancel: "고치기" });
+        if (!go) { $("sv-reff").focus(); return; }
+      }
       const verse = { no: Number($("sv-no").value), refShort: $("sv-ref").value, text: $("sv-text").value, refFull: $("sv-reff").value,
         // ⚠️ 날짜는 한국 자정으로 — 「2026-10-11」만 보내면 서버가 UTC 자정(= 한국 아침 9시)으로 저장해
         //    그날 아침 알림·위젯이 지난주 구절을 보낸다(2026-10-11 41번에서 실제로). 성경암송 admin-stats 와 같은 +09:00.
