@@ -9,12 +9,12 @@ import { esc, toast, dialog, busy, errorText, kstTime } from "../../core/ui.js";
 import { pickDate, kstToday } from "../../core/picker.js";
 import { loadXlsx } from "../../core/xlsx.js";
 import { aTitle, lineSvg } from "../../core/icons.js";
-import { placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, WIPE_WORD } from "./consent-logic.js";
+import { placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
 
 const TITLE = aTitle("doc", "헌금내역조회동의서");
 const ERR = {
   "bad-period": "받는 기간이 맞지 않아요 — 시작일이 마감일보다 늦지 않게 골라 주세요",
-  "too-many": "한 번에 500줄까지 더할 수 있어요 — 나눠서 붙여 넣어 주세요",
+  "too-many": "한 번에 500줄까지예요 — 나눠서 붙여 넣어 주세요",
   "app-done": "앱으로 낸 줄은 종이로 받음을 바꿀 수 없어요",
   "need-confirm": "「지움」이라고 정확히 쳐야 해요",
   "not-found": "그 줄이 이미 없어요 — 목록을 다시 불러 올게요",
@@ -25,6 +25,8 @@ export async function render(el, { me, call }) {
   el.innerHTML = TITLE + `<p class="empty">불러오는 중…</p>`;
   let data = null;               // ocList 응답
   let draft = { open: "", close: "" };   // 고치는 중인 기간
+  let draftTouched = false;      // 날짜를 골랐나(저장 전) — 참이면 load() 가 서버 값으로 덮지 않는다
+  let bulkText = "", bulkMsg = "", bulkBad = [];   // 종이 일괄 등록 칸 · 결과 · 틀린 줄
   let pasteText = "";            // 붙여 넣는 글(다시 그려도 남긴다)
   let addMsg = "";               // 마지막 더하기 결과
   let addBad = [];               // 마지막 더하기의 틀린 줄
@@ -35,7 +37,7 @@ export async function render(el, { me, call }) {
     const r = await call("ocList");
     if (!r || !r.ok) { data = null; return r; }
     data = r;
-    draft = r.period ? { ...r.period } : (draft.open || draft.close ? draft : { open: "", close: "" });
+    if (!draftTouched) draft = r.period ? { ...r.period } : (draft.open || draft.close ? draft : { open: "", close: "" });
     return r;
   };
 
@@ -72,6 +74,11 @@ export async function render(el, { me, call }) {
         <div class="acts"><button type="button" class="btn primary" data-act="add">명단에 더하기</button></div>
         ${addMsg ? `<p class="be-note oc-result">${esc(addMsg)}</p>` : ""}
         ${addBad.length ? `<ul class="oc-bad">${addBad.map((b) => `<li>${esc(String(b.line))}번째 줄 — ${esc(b.reason)}</li>`).join("")}</ul>` : ""}</div>` +
+      `<div class="card oc-add oc-bulk"><h3 class="sec-title">종이 일괄 등록</h3>
+        <textarea class="oc-bulk-paste" rows="4" placeholder="종이 동의서를 내신 분의 성명 · 교구 · 목장을 붙여 넣으면 한 번에 「종이」로 표시돼요(엑셀 세 칸 — 명단 올리기와 같은 꼴)" aria-label="종이 일괄 등록 붙여 넣기">${esc(bulkText)}</textarea>
+        <div class="acts"><button type="button" class="btn primary" data-act="bulk"${bulkText.trim() ? "" : " disabled"}>종이로 표시</button></div>
+        ${bulkMsg ? `<p class="be-note oc-result">${esc(bulkMsg)}</p>` : ""}
+        ${bulkBad.length ? `<ul class="oc-bad">${bulkBad.map((b) => `<li>${esc(String(b.line))}번째 줄 — ${esc(b.reason)}</li>`).join("")}</ul>` : ""}</div>` +
       `<h3 class="sec-title">현황 <small class="muted">${esc(countText(data.counts))}</small></h3>
         <div class="oc-tools"><button type="button" class="btn" data-act="reload">다시 불러오기</button>
           <button type="button" class="btn" data-act="export"${data.rows.length ? "" : " disabled"}>${lineSvg("download", "btn-i")}엑셀로 받기</button></div>` +
@@ -86,7 +93,16 @@ export async function render(el, { me, call }) {
   else draw();
 
   // 붙여 넣는 글은 칸을 떠나도 남기고 다시 그릴 때 되돌려 넣는다
-  el.addEventListener("input", (e) => { if (e.target.classList && e.target.classList.contains("oc-paste")) pasteText = e.target.value; });
+  el.addEventListener("input", (e) => {
+    const c = e.target.classList;
+    if (!c) return;
+    if (c.contains("oc-paste")) pasteText = e.target.value;
+    if (c.contains("oc-bulk-paste")) {
+      bulkText = e.target.value;
+      const btn = el.querySelector('button[data-act="bulk"]');          // 다시 그리지 않고 단추만 켠다(글상자 커서 유지)
+      if (btn) btn.disabled = !bulkText.trim();
+    }
+  });
 
   async function exportXlsx() {
     if (exporting || !data) return;
@@ -116,8 +132,9 @@ export async function render(el, { me, call }) {
           min: act === "close" ? draft.open : "", max: act === "open" ? draft.close : "" });
       } finally { picking = false; }
       if (v === null || !el.isConnected) return;
-      draft = { ...draft, [act]: v };
+      draft = { ...draft, [act]: v }; draftTouched = true;
       pasteText = (el.querySelector(".oc-paste") || {}).value ?? pasteText;
+      bulkText = (el.querySelector(".oc-bulk-paste") || {}).value ?? bulkText;
       draw();
       return;
     }
@@ -127,6 +144,7 @@ export async function render(el, { me, call }) {
         const r = await call("ocPeriod", { open: draft.open, close: draft.close });
         if (!r || !r.ok) { toast(msg(r)); return; }
         toast("받는 기간을 저장했어요");
+        draftTouched = false;
         await load(); draw();
       });
       return;
@@ -141,6 +159,21 @@ export async function render(el, { me, call }) {
         if (!r || !r.ok) { toast(msg(r)); return; }
         addMsg = addResultText(r); addBad = r.bad || [];
         if (r.added && !(r.bad || []).length) pasteText = "";   // 다 들어갔으면 칸을 비운다 · 틀린 줄이 있으면 남겨 고치게
+        await load(); draw();
+      });
+      return;
+    }
+
+    if (act === "bulk") {
+      const text = (el.querySelector(".oc-bulk-paste") || {}).value ?? bulkText;
+      bulkText = text;
+      pasteText = (el.querySelector(".oc-paste") || {}).value ?? pasteText;
+      if (!text.trim()) { toast("붙여 넣은 글이 없어요"); return; }
+      await busy(el, async () => {
+        const r = await call("ocPaperBulk", { text });
+        if (!r || !r.ok) { toast(msg(r)); return; }
+        bulkMsg = paperBulkText(r); bulkBad = r.bad || [];
+        bulkText = "";   // 결과(명단에 없음·틀린 줄)는 아래에 남는다
         await load(); draw();
       });
       return;
@@ -190,7 +223,7 @@ export async function render(el, { me, call }) {
         const r = await call("ocWipe", { confirm: typed });
         if (!r || !r.ok) { toast(msg(r)); return; }
         toast(`${r.removed}명의 명단과 기록을 모두 지웠어요`);
-        pasteText = ""; addMsg = ""; addBad = []; draft = { open: "", close: "" };
+        pasteText = ""; addMsg = ""; addBad = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = [];
         await load(); draw();
       });
     }

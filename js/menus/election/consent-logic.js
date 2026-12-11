@@ -9,12 +9,12 @@ export const PLACE_LABEL = "동의한 곳";
 export const stateText = (s) => (s === "app" ? "앱" : s === "paper" ? "종이" : "아직");
 export const placeText = (s) => `${PLACE_LABEL} : ${stateText(s)}`;
 
-// 교적 대조 — 앱으로 낸 줄만 뜻이 있다(교적 번호 자체는 서버가 안 준다 · 같음/다름/못 찾음 글자만)
+// 교적 대조 — 앱으로 낸 줄만 뜻이 있다(교적 번호 자체는 서버가 안 준다 · 같음/다름/확인 못 함 글자만)
 export function checkText(phoneCheck, state) {
   if (state !== "app") return "";
   if (phoneCheck === "same") return "교적 번호와 같음";
   if (phoneCheck === "diff") return "교적 번호와 다름 — 전화로 확인";
-  if (phoneCheck === "none") return "교적에서 못 찾음";
+  if (phoneCheck === "none") return "교적에서 확인 못 함";
   return "";
 }
 
@@ -60,3 +60,14 @@ export function sheetRows(rows) {
 }
 
 export const fileName = (today) => `헌금내역조회동의_${today}.xlsx`;
+
+// 종이 일괄 등록 결과 한 줄 — 「종이로 표시 2 · 이미 종이 1 · 앱으로 동의해 그대로 둠 1 · 명단에 없음 2(홍길동 믿음 99, 김시험 믿음 98) · 틀린 줄 1」
+export function paperBulkText(r) {
+  const parts = [`종이로 표시 ${r.marked}`];
+  if (r.already) parts.push(`이미 종이 ${r.already}`);
+  if (r.appDone) parts.push(`앱으로 동의해 그대로 둠 ${r.appDone}`);
+  const nl = r.notListed || [];
+  if (nl.length) parts.push(`명단에 없음 ${nl.length}(${nl.slice(0, 5).map((x) => `${x.name} ${x.gu} ${x.mok}`).join(", ")}${nl.length > 5 ? " 외" : ""})`);
+  if (r.bad && r.bad.length) parts.push(`틀린 줄 ${r.bad.length}`);
+  return parts.join(" · ");
+}

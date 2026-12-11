@@ -3332,6 +3332,7 @@ Deno.serve(async (req) => {
       case "ocAdd":           return json(await consent.ocAdd(ctx, b));
       case "ocRemove":        return json(await consent.ocRemove(ctx, b));
       case "ocPaper":         return json(await consent.ocPaper(ctx, b));
+      case "ocPaperBulk":     return json(await consent.ocPaperBulk(ctx, b));
       case "ocPeriod":        return json(await consent.ocPeriod(ctx, b));
       case "ocWipe":          return json(await consent.ocWipe(ctx, b));
       // 봉사 당번(1단계 · 2026-10-06 · duty-db.ts) — 맡은 당번 확인은 그쪽(mayTouch · 줄 번호 → 당번)

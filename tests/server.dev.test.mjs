@@ -136,6 +136,7 @@ const PROBE = {
   ocAdd: { text: "" },                                             // 빈 글 — 더하지도 기록하지도 않는다
   ocRemove: { id: 0 },                                             // bad-id
   ocPaper: { id: 0, on: true },                                    // bad-id
+  ocPaperBulk: { text: "" },                                       // 빈 글 — 표시하지도 기록하지도 않는다
   ocPeriod: { open: "", close: "" },                               // bad-period
   ocWipe: { confirm: "" },                                         // need-confirm — 지우지 않는다
   // 새가족(1단계 · 2026-10-07) — 읽기거나, 없는 줄(not-found)·틀린 입력(no-consent·no-name·bad-which)이라 아무것도 쓰지도 기록하지도 않는다

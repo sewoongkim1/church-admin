@@ -57,7 +57,8 @@ before(async () => {
   oldPeriod = cfg.length ? cfg[0].value : undefined;
 });
 after(async () => {
-  await rest(`offering_consent_roster?name=like.${NAME}*`, "DELETE", undefined, "return=minimal");   // 기록은 cascade
+  // 시험 줄 전부(ca-oc-…) — 이번 실행 것만 지우면 중간에 끊긴 앞선 실행이 남긴 줄이 개발 명단에 쌓인다(2026-12-11 두 줄이 남았다). 시험 이름 앞(ca-oc-)은 이 시험만 쓴다.
+  await rest(`offering_consent_roster?name=like.ca-oc-*`, "DELETE", undefined, "return=minimal");   // 기록은 cascade
   if (oldPeriod === undefined) await rest("app_config?key=eq.offeringConsent", "DELETE", undefined, "return=minimal");
   else await rest("app_config?on_conflict=key", "POST", { key: "offeringConsent", value: oldPeriod }, "resolution=merge-duplicates,return=minimal");
   if (made.members.length) {
@@ -71,7 +72,7 @@ after(async () => {
 });
 
 test("문 — 역할 없는 분은 막히고 election 은 다섯을 본다 · ocWipe 는 election 도 403", async () => {
-  for (const a of ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPeriod", "ocWipe"]) {
+  for (const a of ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPaperBulk", "ocPeriod", "ocWipe"]) {
     const r = await call(who.none, a, {});
     assert.deepEqual([r.status, r.body.error], [403, "forbidden"], a);
   }
@@ -118,6 +119,26 @@ test("한 바퀴 — 더하기 → 목록 → 종이로 받음 → 풀기 → �
   const rec = await rest(`offering_consent_records?roster_id=eq.${b.id}&select=roster_id`);
   assert.equal(rec.length, 0);                                                   // 기록도 함께(cascade)
   assert.equal((await call(who.election, "ocRemove", { id: 0 })).body.error, "bad-id");
+});
+
+test("종이 일괄 등록 — 표시됨 · 앱으로 낸 줄은 그대로 · 명단에 없는 줄은 notListed", async () => {
+  const add = await call(who.election, "ocAdd", { text: `${NAME}다\t믿음\t97\n${NAME}라\t믿음\t96` });
+  assert.deepEqual([add.status, add.body.added], [200, 2]);
+  const mine = (await call(who.election, "ocList")).body.rows.filter((r) => r.name === `${NAME}다` || r.name === `${NAME}라`);
+  const da = mine.find((r) => r.name === `${NAME}다`), ra = mine.find((r) => r.name === `${NAME}라`);
+  await rest("offering_consent_records", "POST", { roster_id: ra.id, via: "app", phone: "010-1234-5678", form_ver: "test", by_key: "ca-oc-test" }, "return=minimal");
+  const text = `${NAME}다\t믿음교구\t97목장\n${NAME}라\t믿음\t96\n${NAME}없음\t믿음\t95`;
+  const r = await call(who.election, "ocPaperBulk", { text });
+  assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
+  assert.deepEqual([r.body.ok, r.body.marked, r.body.already, r.body.appDone, r.body.notListed.length], [true, 1, 0, 1, 1]);
+  assert.equal(r.body.notListed[0].name, `${NAME}없음`);
+  assert.ok(!/user_id/.test(JSON.stringify(r.body)));
+  const after = (await call(who.election, "ocList")).body.rows;
+  assert.equal(after.find((x) => x.id === da.id).state, "paper");
+  const appRow = after.find((x) => x.id === ra.id);
+  assert.deepEqual([appRow.state, appRow.phone], ["app", "010-1234-5678"]);     // 앱 기록은 그대로
+  const again = await call(who.election, "ocPaperBulk", { text });              // 다시 붙이면 이미 종이로
+  assert.deepEqual([again.body.marked, again.body.already, again.body.appDone], [0, 1, 1]);
 });
 
 test("받는 기간 — 틀리면 bad-period · 맞으면 목록에 · 다른 키는 그대로", async () => {

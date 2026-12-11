@@ -31,14 +31,16 @@ function fakeDb(seed = {}) {
         if (st.op === "select") return { data: t.roster.filter(match), error: null };
       }
       if (table === "offering_consent_records") {
-        const match = (x) => st.filters.every(([c, v]) => x[c] === v);
+        const match = (x) => st.filters.every(([c, v, k]) => (k === "in" ? v.includes(x[c]) : x[c] === v));
         if (st.op === "select") return { data: t.records.filter(match), error: null };
         if (st.op === "upsert") {
           if (t.beforeWrite) { const f = t.beforeWrite; t.beforeWrite = null; f(t); }
-          const has = t.records.some((r) => r.roster_id === st.payload.roster_id);
-          if (has && st.opts && st.opts.ignoreDuplicates) return { error: null };      // ON CONFLICT DO NOTHING — 있던 줄 그대로
-          t.records = t.records.filter((r) => r.roster_id !== st.payload.roster_id);
-          t.records.push({ ...st.payload });
+          for (const one of Array.isArray(st.payload) ? st.payload : [st.payload]) {     // 배열 upsert(종이 일괄 등록) · 한 줄도 같은 길
+            const has = t.records.some((r) => r.roster_id === one.roster_id);
+            if (has && st.opts && st.opts.ignoreDuplicates) continue;                     // ON CONFLICT DO NOTHING — 있던 줄 그대로
+            t.records = t.records.filter((r) => r.roster_id !== one.roster_id);
+            t.records.push({ ...one });
+          }
           return { error: null };
         }
         if (st.op === "delete") { t.records = t.records.filter((x) => !match(x)); return { error: null }; }
@@ -58,18 +60,23 @@ function fakeDb(seed = {}) {
       delete(o) { st.op = "delete"; st.opts = o; return q; },
       eq(c, v) { st.filters.push([c, v, "eq"]); return q; },
       gte(c, v) { st.filters.push([c, v, "gte"]); return q; },
+      in(c, v) { st.filters.push([c, v, "in"]); return q; },
       maybeSingle() { return Promise.resolve(run()); },
       then(res, rej) { return Promise.resolve(run()).then(res, rej); },
     };
     return q;
   };
-  const rpc = (name) => {
-    const call = { name, order: null, range: null };
+  const rpc = (name, args) => {
+    const call = { name, args, order: null, range: null };
     t.rpcCalls.push(call);
     const q = {
       order(col) { call.order = col; return q; },
       range(a, b) { call.range = [a, b]; return q; },
       then(res, rej) {
+        if (name === "oc_roster_find_many") {     // 한 곳(SQL oc_key)이 맞댄다 — 가짜는 이름·교구·목장이 글자 그대로 같은 줄을 찾는다
+          const out = (args.p_rows || []).map((r, i) => ({ i, id: (t.roster.find((x) => keyOf(x) === keyOf(r)) || {}).id ?? null }));
+          return Promise.resolve({ data: out, error: null }).then(res, rej);
+        }
         if (name !== "oc_roster_list") return Promise.resolve({ data: null, error: { message: "no rpc" } }).then(res, rej);
         const [a, b] = call.range || [0, Infinity];
         return Promise.resolve({ data: t.rpcRows.slice(a, Math.min(b + 1, a + 1000)), error: null }).then(res, rej);
@@ -227,4 +234,49 @@ test("ocWipe — 「지움」이 아니면 need-confirm(아무것도 안 지운�
   assert.equal("offeringConsent" in db.t.cfg, false);
   assert.equal(db.t.cfg.other, 1);
   assert.deepEqual(logs.at(-1), { action: "oc.wipe", target: "", detail: { removed: 2 } });
+});
+
+// ---- 종이 일괄 등록(ocPaperBulk) ----
+const bulkSeed = () => fakeDb({ roster: [
+  { id: 1, name: "홍길동", gu: "믿음", mok: "99" }, { id: 2, name: "김시험", gu: "믿음", mok: "98" },
+  { id: 3, name: "이예시", gu: "믿음", mok: "97" }, { id: 4, name: "박표본", gu: "믿음", mok: "96" }] });
+
+test("ocPaperBulk — 표시됨 · 이미 종이 · 앱으로 낸 줄은 그대로 · 명단에 없음 · 틀린 줄", async () => {
+  const db = bulkSeed();
+  db.t.records.push({ roster_id: 2, via: "paper", phone: "", form_ver: "paper", by_key: "전", submitted_at: "2026-12-01T00:00:00Z" });
+  db.t.records.push({ roster_id: 3, via: "app", phone: "010-1234-5678", form_ver: "2026-12-v1", by_key: "x", submitted_at: "2026-12-02T00:00:00Z" });
+  const c = makeConsent(db, audit, deps);
+  const r = await c.ocPaperBulk(ctx, { text: "성명\t교구\t목장\n홍길동\t믿음\t99\n김시험\t믿음\t98\n이예시\t믿음\t97\n없는분\t믿음\t11\n나쁜줄\t믿음" });
+  assert.deepEqual([r.ok, r.marked, r.already, r.appDone], [true, 1, 1, 1]);
+  assert.deepEqual(r.notListed, [{ name: "없는분", gu: "믿음", mok: "11" }]);
+  assert.deepEqual(r.bad.map((b) => b.line), [6]);
+  assert.equal(db.t.records.find((x) => x.roster_id === 1).via, "paper");
+  assert.equal(db.t.records.find((x) => x.roster_id === 1).by_key, "시험담당");
+  assert.equal(db.t.records.find((x) => x.roster_id === 3).via, "app");              // 앱 기록은 덮어쓰지 않는다
+  assert.equal(db.t.records.find((x) => x.roster_id === 3).phone, "010-1234-5678");
+  assert.equal(db.t.records.find((x) => x.roster_id === 2).submitted_at, "2026-12-01T00:00:00Z");   // 이미 종이는 처음 그대로
+  assert.equal(db.t.records.some((x) => x.roster_id === 4), false);
+  assert.ok(!/user_id/.test(JSON.stringify(r)));
+  const log = logs.at(-1);
+  assert.equal(log.action, "oc.paperBulk");
+  assert.deepEqual(log.detail, { marked: 1, already: 1, appDone: 1, notListed: 1, bad: 1 });   // 이름·번호 없이 수만
+});
+
+test("ocPaperBulk — 같은 사람이 두 번 붙여져도 한 번으로", async () => {
+  const db = bulkSeed(); const c = makeConsent(db, audit, deps);
+  const r = await c.ocPaperBulk(ctx, { text: "홍길동\t믿음\t99\n홍길동\t믿음\t99" });
+  assert.deepEqual([r.marked, r.already, r.appDone, r.notListed.length], [1, 0, 0, 0]);
+  assert.equal(db.t.records.length, 1);
+});
+
+test("ocPaperBulk — 501줄은 too-many · 글이 비면 0 · 기록도 안 남긴다", async () => {
+  const db = bulkSeed(); const c = makeConsent(db, audit, deps);
+  const text = Array.from({ length: 501 }, (_, i) => `시험${i}\t믿음\t${i + 1}`).join("\n");
+  const r = await c.ocPaperBulk(ctx, { text });
+  assert.deepEqual([r.ok, r.error], [false, "too-many"]);
+  const n = logs.length;
+  const e = await c.ocPaperBulk(ctx, { text: " \n" });
+  assert.deepEqual([e.ok, e.marked, e.already, e.appDone, e.notListed, e.bad], [true, 0, 0, 0, [], []]);
+  assert.equal(logs.length, n);
+  assert.equal(db.t.records.length, 0);
 });

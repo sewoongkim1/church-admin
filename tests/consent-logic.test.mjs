@@ -3,7 +3,7 @@
 // 이름·소속은 꾸민 값만(홍길동 · 김시험 · 이예시 · 믿음 99) — 공개 저장소다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLACE_LABEL, stateText, placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, WIPE_WORD }
+import { PLACE_LABEL, stateText, placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
   from "../js/menus/election/consent-logic.js";
 
 test("동의한 곳 — 칸 이름 「동의한 곳」 · 값 앱 · 종이 · 아직(설계 §3-3 · 친구 2026-12-11)", () => {
@@ -20,7 +20,7 @@ test("동의한 곳 — 칸 이름 「동의한 곳」 · 값 앱 · 종이 · �
 test("교적 대조 글 — 앱으로 낸 줄만 · 같음/다름/못 찾음", () => {
   assert.equal(checkText("same", "app"), "교적 번호와 같음");
   assert.equal(checkText("diff", "app"), "교적 번호와 다름 — 전화로 확인");
-  assert.equal(checkText("none", "app"), "교적에서 못 찾음");
+  assert.equal(checkText("none", "app"), "교적에서 확인 못 함");
   assert.equal(checkText("same", "paper"), "");
   assert.equal(checkText("", "app"), "");
 });
@@ -84,4 +84,12 @@ test("엑셀 줄 — 머리글 + 이름·소속·동의한 곳·낸 시각(KST �
 
 test("파일 이름", () => {
   assert.equal(fileName("2026-12-20"), "헌금내역조회동의_2026-12-20.xlsx");
+});
+
+test("종이 일괄 등록 결과 글", () => {
+  const r = { marked: 2, already: 1, appDone: 1, notListed: [{ name: "홍길동", gu: "믿음", mok: "99" }, { name: "김시험", gu: "믿음", mok: "98" }], bad: [{ line: 3 }] };
+  assert.equal(paperBulkText(r), "종이로 표시 2 · 이미 종이 1 · 앱으로 동의해 그대로 둠 1 · 명단에 없음 2(홍길동 믿음 99, 김시험 믿음 98) · 틀린 줄 1");
+  assert.equal(paperBulkText({ marked: 0, already: 0, appDone: 0, notListed: [], bad: [] }), "종이로 표시 0");
+  const many = Array.from({ length: 7 }, (_, i) => ({ name: `가${i}`, gu: "믿음", mok: "1" }));
+  assert.match(paperBulkText({ marked: 0, notListed: many }), /명단에 없음 7\(.*가4 믿음 1 외\)/);
 });

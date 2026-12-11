@@ -112,6 +112,50 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     return { ok: true };
   }
 
+  // ---------- 종이 일괄 등록 — 붙여 넣은 분들을 한 번에 「종이」로 · 앱으로 낸 기록은 덮어쓰지 않는다 ----------
+  async function ocPaperBulk(ctx: any, b: any) {
+    const { rows, bad } = parsePaste(String(b?.text ?? ""));
+    if (rows.length > OC_MAX_ADD) return { ok: false, error: "too-many" };
+    if (!rows.length) return { ok: true, marked: 0, already: 0, appDone: 0, notListed: [], bad };
+    // 맞대기는 SQL oc_key 한 곳(여기서 이름·소속을 줄이지 않는다)
+    const { data: found, error: e0 } = await db.rpc("oc_roster_find_many", { p_rows: rows.map((r) => ({ name: r.name, gu: r.gu, mok: r.mok })) });
+    if (e0) throw e0;
+    const idAt = new Map<number, number | null>((found ?? []).map((f: any) => [f.i, f.id ?? null]));
+    const notListed: { name: string; gu: string; mok: string }[] = [];
+    const ids: number[] = [];
+    rows.forEach((r, i) => {
+      const id = idAt.get(i);
+      if (id == null) notListed.push({ name: r.name, gu: r.gu, mok: r.mok });
+      else if (!ids.includes(id)) ids.push(id);          // 같은 사람이 두 번이어도 한 번
+    });
+    const readVia = async (): Promise<Map<number, string>> => {
+      const m = new Map<number, string>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await db.from("offering_consent_records").select("roster_id,via").in("roster_id", ids.slice(i, i + 200));
+        if (error) throw error;
+        for (const r of data ?? []) m.set(r.roster_id, r.via);
+      }
+      return m;
+    };
+    const before = await readVia();
+    const todo = ids.filter((id) => !before.has(id));
+    const by = String(ctx?.member?.name ?? "").slice(0, 30), now = new Date().toISOString();
+    for (let i = 0; i < todo.length; i += 100) {
+      const part = todo.slice(i, i + 100).map((id) => ({ roster_id: id, via: "paper", phone: "", form_ver: "paper", by_key: by, submitted_at: now }));
+      const { error } = await db.from("offering_consent_records").upsert(part, { onConflict: "roster_id", ignoreDuplicates: true });   // ON CONFLICT DO NOTHING — 앱 기록 불변
+      if (error) throw error;
+    }
+    const after = await readVia();                       // 다시 읽어 센다 — 그 사이 앱으로 낸 분도 바르게
+    let marked = 0, already = 0, appDone = 0;
+    for (const id of ids) {
+      if (after.get(id) === "app") appDone++;
+      else if (before.has(id)) already++;
+      else marked++;
+    }
+    await audit(ctx, "oc.paperBulk", "", { marked, already, appDone, notListed: notListed.length, bad: bad.length });
+    return { ok: true, marked, already, appDone, notListed, bad };
+  }
+
   // ---------- 받는 기간 — 저장 직전 다시 읽고 이 키만(남의 값은 그대로) ----------
   async function ocPeriod(ctx: any, b: any) {
     const open = typeof b?.open === "string" ? b.open : "";
@@ -138,5 +182,5 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     return { ok: true, removed };
   }
 
-  return { ocList, ocAdd, ocRemove, ocPaper, ocPeriod, ocWipe };
+  return { ocList, ocAdd, ocRemove, ocPaper, ocPaperBulk, ocPeriod, ocWipe };
 }
