@@ -26,7 +26,7 @@ export async function render(el, { me, call }) {
   let data = null;               // ocList 응답
   let draft = { open: "", close: "" };   // 고치는 중인 기간
   let draftTouched = false;      // 날짜를 골랐나(저장 전) — 참이면 load() 가 서버 값으로 덮지 않는다
-  let bulkText = "", bulkMsg = "", bulkBad = [];   // 종이 일괄 등록 칸 · 결과 · 틀린 줄
+  let bulkText = "", bulkMsg = "", bulkBad = [], bulkMissing = [];   // 종이 일괄 등록 칸 · 결과 · 틀린 줄 · 명단에 없는 분(모두)
   let pasteText = "";            // 붙여 넣는 글(다시 그려도 남긴다)
   let addMsg = "";               // 마지막 더하기 결과
   let addBad = [];               // 마지막 더하기의 틀린 줄
@@ -78,7 +78,8 @@ export async function render(el, { me, call }) {
         <textarea class="oc-bulk-paste" rows="4" placeholder="종이 동의서를 내신 분의 성명 · 교구 · 목장을 붙여 넣으면 한 번에 「종이」로 표시돼요(엑셀 세 칸 — 명단 올리기와 같은 꼴)" aria-label="종이 일괄 등록 붙여 넣기">${esc(bulkText)}</textarea>
         <div class="acts"><button type="button" class="btn primary" data-act="bulk"${bulkText.trim() ? "" : " disabled"}>종이로 표시</button></div>
         ${bulkMsg ? `<p class="be-note oc-result">${esc(bulkMsg)}</p>` : ""}
-        ${bulkBad.length ? `<ul class="oc-bad">${bulkBad.map((b) => `<li>${esc(String(b.line))}번째 줄 — ${esc(b.reason)}</li>`).join("")}</ul>` : ""}</div>` +
+        ${bulkBad.length ? `<ul class="oc-bad">${bulkBad.map((b) => `<li>${esc(String(b.line))}번째 줄 — ${esc(b.reason)}</li>`).join("")}</ul>` : ""}
+        ${bulkMissing.length ? `<ul class="oc-bad">${bulkMissing.map((x) => `<li>명단에 없음 — ${esc(x.name)} ${esc(x.gu)} ${esc(x.mok)}</li>`).join("")}</ul>` : ""}</div>` +
       `<h3 class="sec-title">현황 <small class="muted">${esc(countText(data.counts))}</small></h3>
         <div class="oc-tools"><button type="button" class="btn" data-act="reload">다시 불러오기</button>
           <button type="button" class="btn" data-act="export"${data.rows.length ? "" : " disabled"}>${lineSvg("download", "btn-i")}엑셀로 받기</button></div>` +
@@ -172,8 +173,9 @@ export async function render(el, { me, call }) {
       await busy(el, async () => {
         const r = await call("ocPaperBulk", { text });
         if (!r || !r.ok) { toast(msg(r)); return; }
-        bulkMsg = paperBulkText(r); bulkBad = r.bad || [];
-        bulkText = "";   // 결과(명단에 없음·틀린 줄)는 아래에 남는다
+        bulkMsg = paperBulkText(r); bulkBad = r.bad || []; bulkMissing = r.notListed || [];
+        // 명단에 없는 분·틀린 줄이 있으면 붙여 넣은 글을 남긴다(다시 보고 고칠 수 있게 · 리뷰 2026-12-11) — 명단에 없는 분은 아래에 모두 보인다
+        if (!bulkMissing.length && !bulkBad.length) bulkText = "";
         await load(); draw();
       });
       return;
@@ -223,7 +225,7 @@ export async function render(el, { me, call }) {
         const r = await call("ocWipe", { confirm: typed });
         if (!r || !r.ok) { toast(msg(r)); return; }
         toast(`${r.removed}명의 명단과 기록을 모두 지웠어요`);
-        pasteText = ""; addMsg = ""; addBad = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = [];
+        pasteText = ""; addMsg = ""; addBad = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = []; bulkMissing = [];
         await load(); draw();
       });
     }
