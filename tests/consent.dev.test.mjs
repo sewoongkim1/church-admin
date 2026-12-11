@@ -89,7 +89,10 @@ test("한 바퀴 — 더하기 → 목록 → 종이로 받음 → 풀기 → �
   const text = `성명\t교구\t목장\n${NAME}가\t믿음교구\t99목장\n${NAME}나\t믿음\t98\n${NAME}가\t믿음\t099\n나쁜줄\t믿음`;
   const add = await call(who.election, "ocAdd", { text });
   assert.equal(add.status, 200, JSON.stringify(add.body).slice(0, 200));
-  assert.deepEqual([add.body.added, add.body.skipped, add.body.bad.length], [2, 1, 1]);   // 「믿음교구/99목장」 = 「믿음/099」 → 같은 줄(oc_key)
+  assert.deepEqual([add.body.added, add.body.skipped, add.body.bad.length], [2, 1, 1]);
+  assert.deepEqual(add.body.skippedRows.map((x) => x.why), ["repeat"]);                  // 같은 글 안에서 또 나온 줄
+  const again = await call(who.election, "ocAdd", { text: `${NAME}나\t믿음교구\t098목장` });   // 이미 명단에 있던 줄(oc_key 로 같음) → listed
+  assert.deepEqual([again.body.added, again.body.skipped, again.body.skippedRows.map((x) => x.why)], [0, 1, ["listed"]]);   // 「믿음교구/99목장」 = 「믿음/099」 → 같은 줄(oc_key)
 
   const list = await call(who.election, "ocList");
   const mine = list.body.rows.filter((r) => r.name.startsWith(NAME));

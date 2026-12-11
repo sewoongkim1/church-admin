@@ -110,10 +110,20 @@ test("ocAdd — 머리글·빈 줄은 건너뛰고 더한다 · 같은 줄은 �
   const r = await c.ocAdd(ctx, { text: "성명\t교구\t목장\n홍길동\t믿음\t99\n김시험\t믿음\t98\n홍길동\t믿음\t99\n\n나쁜줄\t믿음" });
   assert.deepEqual([r.ok, r.added, r.skipped], [true, 2, 1]);
   assert.deepEqual(r.bad.map((b) => b.line), [6]);
+  assert.deepEqual(r.skippedRows, [{ name: "홍길동", gu: "믿음", mok: "99", why: "repeat" }]);   // 같은 글 안에서 두 번 → 하나 added · 하나 repeat
   assert.equal(db.t.roster.length, 2);
   const log = logs.at(-1);
   assert.equal(log.action, "oc.add");
   assert.deepEqual(log.detail, { added: 2, skipped: 1, bad: 1 });   // 이름이 기록에 없다
+});
+
+test("ocAdd — 이미 명단에 있던 줄은 listed 로 모두 돌려준다 · 나머지만 더한다", async () => {
+  const db = fakeDb(); const c = makeConsent(db, audit, deps);
+  await c.ocAdd(ctx, { text: "홍길동\t믿음\t99" });
+  const r = await c.ocAdd(ctx, { text: "홍길동\t믿음\t99\n김시험\t믿음\t98" });
+  assert.deepEqual([r.added, r.skipped], [1, 1]);
+  assert.deepEqual(r.skippedRows, [{ name: "홍길동", gu: "믿음", mok: "99", why: "listed" }]);
+  assert.ok(!/user_id/.test(JSON.stringify(r)));
 });
 
 test("ocAdd — 500줄을 넘으면 too-many · 아무것도 더하지 않는다", async () => {
@@ -147,8 +157,15 @@ test("ocList — 상태·셈 · 기간 · 응답에 user_id·교적 번호가 �
   assert.deepEqual(r.rows.map((x) => x.state), ["app", "paper", "none"]);
   assert.equal(r.rows[0].phoneCheck, "same");
   assert.equal(r.rows[0].hasApp, true);
+  assert.deepEqual(r.rows.map((x) => x.appAccounts), [1, 0, 1]);     // app_accounts 가 없으면 has_app 으로
   assert.equal(r.rows[2].at, "");
   assert.ok(!/user_id|phone_digits|church/.test(JSON.stringify(r)));
+});
+
+test("ocList — app_accounts 가 있으면 그 수 그대로(2 이상이면 화면이 「계정 N」)", async () => {
+  const db = fakeDb({ rpcRows: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99", via: null, phone: "", submitted_at: null, has_app: true, app_accounts: 2, phone_check: "" }] });
+  const r = await makeConsent(db, audit, deps).ocList(ctx, {});
+  assert.deepEqual([r.rows[0].hasApp, r.rows[0].appAccounts], [true, 2]);
 });
 
 test("ocList — 명단이 1000줄을 넘어도 모두 받는다(PostgREST max_rows 에서 조용히 잘리지 않게 deps.allRows 로 id 차례 쪽 넘기기)", async () => {

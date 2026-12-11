@@ -2786,7 +2786,7 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
 .route-oc-consent .oc-date small{font-size:12px;font-weight:700;color:var(--gray)}
 .route-oc-consent .oc-tilde{color:var(--gray)}
 .route-oc-consent .oc-help{margin:0 0 8px;font-size:14px;line-height:1.55}
-.route-oc-consent .oc-paste{display:block;width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;line-height:1.5;resize:vertical;box-sizing:border-box;margin-bottom:8px}
+.route-oc-consent .oc-paste,.route-oc-consent .oc-bulk-paste{display:block;width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;line-height:1.5;resize:vertical;box-sizing:border-box;margin-bottom:8px}
 .route-oc-consent .oc-result{margin:10px 0 0}
 .route-oc-consent .oc-bad{margin:8px 0 0;padding-left:20px;font-size:14px;color:var(--error)}
 .route-oc-consent .oc-tools{display:flex;gap:8px;margin-bottom:12px}

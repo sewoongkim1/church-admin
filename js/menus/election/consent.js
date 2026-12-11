@@ -9,7 +9,7 @@ import { esc, toast, dialog, busy, errorText, kstTime } from "../../core/ui.js";
 import { pickDate, kstToday } from "../../core/picker.js";
 import { loadXlsx } from "../../core/xlsx.js";
 import { aTitle, lineSvg } from "../../core/icons.js";
-import { placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
+import { placeText, checkText, appText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
 
 const TITLE = aTitle("doc", "헌금내역조회동의서");
 const ERR = {
@@ -29,7 +29,7 @@ export async function render(el, { me, call }) {
   let bulkText = "", bulkMsg = "", bulkBad = [], bulkMissing = [];   // 종이 일괄 등록 칸 · 결과 · 틀린 줄 · 명단에 없는 분(모두)
   let pasteText = "";            // 붙여 넣는 글(다시 그려도 남긴다)
   let addMsg = "";               // 마지막 더하기 결과
-  let addBad = [];               // 마지막 더하기의 틀린 줄
+  let addBad = [], addSkipped = [];               // 마지막 더하기의 틀린 줄
   let exporting = false, picking = false;
   const wipeOk = canWipe(me && me.roles);
 
@@ -53,7 +53,7 @@ export async function render(el, { me, call }) {
         <span class="badge${r.state === "none" ? "" : " ok"}">${esc(placeText(r.state))}</span></div>
       <p class="oc-line muted">낸 시각 ${r.at ? esc(kstTime(r.at)) : "—"}${r.phone ? ` · 입력 번호 ${esc(r.phone)}` : ""}</p>
       ${chk ? `<p class="oc-line${r.phoneCheck === "same" ? "" : " oc-warn"}">${esc(chk)}</p>` : ""}
-      <p class="oc-line${r.hasApp ? " muted" : " oc-warn"}">${esc(appText(r.hasApp))}</p>
+      <p class="oc-line${r.hasApp ? " muted" : " oc-warn"}">${esc(appText(r.hasApp, r.appAccounts))}</p>
       <div class="acts">${paperBtn}<button type="button" class="btn danger" data-act="remove" data-id="${r.id}">빼기</button></div>
     </li>`;
   };
@@ -73,6 +73,7 @@ export async function render(el, { me, call }) {
         <textarea class="oc-paste" rows="5" placeholder="홍길동&#9;믿음교구&#9;99목장" aria-label="붙여 넣기">${esc(pasteText)}</textarea>
         <div class="acts"><button type="button" class="btn primary" data-act="add">명단에 더하기</button></div>
         ${addMsg ? `<p class="be-note oc-result">${esc(addMsg)}</p>` : ""}
+        ${addSkipped.length ? `<ul class="oc-bad">${addSkipped.map((x) => `<li>${esc(skipLine(x))}</li>`).join("")}</ul><p class="muted oc-help">${esc(SKIP_HELP)}</p>` : ""}
         ${addBad.length ? `<ul class="oc-bad">${addBad.map((b) => `<li>${esc(String(b.line))}번째 줄 — ${esc(b.reason)}</li>`).join("")}</ul>` : ""}</div>` +
       `<div class="card oc-add oc-bulk"><h3 class="sec-title">종이 일괄 등록</h3>
         <textarea class="oc-bulk-paste" rows="4" placeholder="종이 동의서를 내신 분의 성명 · 교구 · 목장을 붙여 넣으면 한 번에 「종이」로 표시돼요(엑셀 세 칸 — 명단 올리기와 같은 꼴)" aria-label="종이 일괄 등록 붙여 넣기">${esc(bulkText)}</textarea>
@@ -83,7 +84,7 @@ export async function render(el, { me, call }) {
       `<h3 class="sec-title">현황 <small class="muted">${esc(countText(data.counts))}</small></h3>
         <div class="oc-tools"><button type="button" class="btn" data-act="reload">다시 불러오기</button>
           <button type="button" class="btn" data-act="export"${data.rows.length ? "" : " disabled"}>${lineSvg("download", "btn-i")}엑셀로 받기</button></div>` +
-      (data.rows.length ? `<ul class="oc-list">${data.rows.map(rowHtml).join("")}</ul>` : `<p class="empty">명단이 비어 있어요 — 위에서 성명·교구·목장을 붙여 넣어 더해 주세요</p>`) +
+      (data.rows.length ? `<ul class="oc-list">${data.rows.map(rowHtml).join("")}</ul>${multiNote(data.rows) ? `<p class="muted oc-help">${esc(multiNote(data.rows))}</p>` : ""}` : `<p class="empty">명단이 비어 있어요 — 위에서 성명·교구·목장을 붙여 넣어 더해 주세요</p>`) +
       (wipeOk ? `<div class="card oc-wipe"><h3 class="sec-title">선거가 끝난 뒤</h3>
         <p class="muted">명단 · 동의 기록 · 받는 기간을 모두 지워요. 되돌릴 수 없어요 — 먼저 엑셀로 받아 두세요.</p>
         <div class="acts"><button type="button" class="btn danger" data-act="wipe">기록 모두 지우기</button></div></div>` : "");
@@ -158,8 +159,8 @@ export async function render(el, { me, call }) {
       await busy(el, async () => {
         const r = await call("ocAdd", { text });
         if (!r || !r.ok) { toast(msg(r)); return; }
-        addMsg = addResultText(r); addBad = r.bad || [];
-        if (r.added && !(r.bad || []).length) pasteText = "";   // 다 들어갔으면 칸을 비운다 · 틀린 줄이 있으면 남겨 고치게
+        addMsg = addResultText(r); addBad = r.bad || []; addSkipped = r.skippedRows || [];
+        if (r.added && !(r.bad || []).length && !r.skipped) pasteText = "";   // 다 들어갔으면 칸을 비운다 · 틀린 줄이 있으면 남겨 고치게
         await load(); draw();
       });
       return;
@@ -225,7 +226,7 @@ export async function render(el, { me, call }) {
         const r = await call("ocWipe", { confirm: typed });
         if (!r || !r.ok) { toast(msg(r)); return; }
         toast(`${r.removed}명의 명단과 기록을 모두 지웠어요`);
-        pasteText = ""; addMsg = ""; addBad = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = []; bulkMissing = [];
+        pasteText = ""; addMsg = ""; addBad = []; addSkipped = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = []; bulkMissing = [];
         await load(); draw();
       });
     }

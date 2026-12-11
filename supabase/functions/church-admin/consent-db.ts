@@ -49,6 +49,7 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
       phone: r.via === "app" ? (r.phone ?? "") : "",
       phoneCheck: r.via === "app" && ["same", "diff", "none"].includes(r.phone_check) ? r.phone_check : "",
       hasApp: !!r.has_app,
+      appAccounts: Number(r.app_accounts ?? (r.has_app ? 1 : 0)) || 0,
     }));
     const counts = { all: rows.length, app: 0, paper: 0, none: 0 };
     for (const r of rows) counts[r.state as "app" | "paper" | "none"]++;
@@ -59,19 +60,31 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
   async function ocAdd(ctx: any, b: any) {
     const { rows, bad } = parsePaste(String(b?.text ?? ""));
     if (rows.length > OC_MAX_ADD) return { ok: false, error: "too-many" };
-    let added = 0, skipped = 0;
-    // 같은 열쇠(oc_key)는 unique 위반(23505) → 건너뜀. 20줄씩 나란히 넣는다.
-    for (let i = 0; i < rows.length; i += 20) {
-      const part = rows.slice(i, i + 20);
+    if (!rows.length) { if (bad.length) await audit(ctx, "oc.add", "", { added: 0, skipped: 0, bad: bad.length }); return { ok: true, added: 0, skipped: 0, skippedRows: [], bad }; }
+    // 먼저 이미 명단에 있는 줄을 가린다 — 맞대기는 SQL oc_key 한 곳(여기서 이름·소속을 줄이지 않는다)
+    const { data: found, error: e0 } = await db.rpc("oc_roster_find_many", { p_rows: rows.map((r) => ({ name: r.name, gu: r.gu, mok: r.mok })) });
+    if (e0) throw e0;
+    const idAt = new Map<number, number | null>((found ?? []).map((f: any) => [f.i, f.id ?? null]));
+    const skippedRows: { name: string; gu: string; mok: string; why: "listed" | "repeat" }[] = [];
+    const todo: { name: string; gu: string; mok: string }[] = [];
+    rows.forEach((r, i) => {
+      if (idAt.get(i) != null) skippedRows.push({ name: r.name, gu: r.gu, mok: r.mok, why: "listed" });
+      else todo.push(r);
+    });
+    let added = 0;
+    // 같은 열쇠(oc_key)는 unique 위반(23505) → 건너뜀(붙여 넣은 글 안의 겹침 · 그사이 다른 분이 올림). 20줄씩 나란히 넣는다.
+    for (let i = 0; i < todo.length; i += 20) {
+      const part = todo.slice(i, i + 20);
       const res = await Promise.all(part.map((r) => db.from("offering_consent_roster").insert({ name: r.name, gu: r.gu, mok: r.mok })));
-      for (const x of res) {
+      res.forEach((x, k) => {
         if (!x.error) added++;
-        else if (x.error.code === "23505") skipped++;
+        else if (x.error.code === "23505") skippedRows.push({ name: part[k].name, gu: part[k].gu, mok: part[k].mok, why: "repeat" });
         else throw x.error;
-      }
+      });
     }
-    if (rows.length || bad.length) await audit(ctx, "oc.add", "", { added, skipped, bad: bad.length });
-    return { ok: true, added, skipped, bad };
+    const skipped = skippedRows.length;
+    await audit(ctx, "oc.add", "", { added, skipped, bad: bad.length });
+    return { ok: true, added, skipped, skippedRows, bad };
   }
 
   // ---------- 한 줄 빼기 — 동의 기록은 cascade 로 함께 ----------

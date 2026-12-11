@@ -18,7 +18,15 @@ export function checkText(phoneCheck, state) {
   return "";
 }
 
-export const appText = (hasApp) => (hasApp ? "앱 계정 있음" : "앱 계정 없음 — 종이로 챙겨 주세요");
+// 앱 계정 칸 글(엑셀도 같은 글) — 없음 · 있음 · 있음 · 계정 N(같은 이름·교구·목장의 계정이 둘 이상)
+export const appCellText = (n) => (n >= 2 ? `있음 · 계정 ${n}` : n === 1 ? "있음" : "없음");
+export const appText = (hasApp, n) => (hasApp ? `앱 계정 ${appCellText(n >= 2 ? n : 1)}` : "앱 계정 없음 — 종이로 챙겨 주세요");
+// 계정이 둘 이상인 줄이 하나라도 있을 때만 현황 아래에 보이는 안내
+export const MULTI_NOTE = "「계정 N」 — 같은 이름·교구·목장의 앱 계정이 여럿이에요(띄어쓰기나 목장 앞 0 이 다른 계정 등). 그 줄이 「앱」으로 동의했으면 전화로 한 번 확인해 주세요.";
+export const multiNote = (rows) => ((rows || []).some((r) => (r.appAccounts || 0) >= 2) ? MULTI_NOTE : "");
+// 건너뛴 줄 한 줄 글 · 동명이인 안내
+export const skipLine = (x) => `${x.why === "repeat" ? "붙여 넣은 글 안에 같은 이름·교구·목장이 또 있어요" : "이미 명단에 있어요"} — ${x.name} ${x.gu} ${x.mok}`;
+export const SKIP_HELP = "다른 분(동명이인)이면 앱에서는 두 분을 가를 수 없어요 — 이미 올라간 줄을 「빼기」로 빼고, 두 분 이름 뒤에 표시를 붙여(예: 홍길동(권사)) 다시 올린 뒤 두 분 모두 종이로 받아 주세요.";
 
 export const countText = (c) => (c ? `전체 ${c.all} · 앱 ${c.app} · 종이 ${c.paper} · 아직 ${c.none}` : "");
 
@@ -38,7 +46,7 @@ export function addResultText(r) {
   const added = (r && r.added) || 0, skipped = (r && r.skipped) || 0;
   if (!added && !skipped && !bad) return "더할 줄이 없어요";
   const parts = [added ? `${added}줄 더했어요` : "더한 줄이 없어요"];
-  if (skipped) parts.push(`${skipped}줄은 이미 있어서 건너뛰었어요`);
+  if (skipped) parts.push(`${skipped}줄은 건너뛰었어요(아래에서 확인)`);
   if (bad) parts.push(`틀린 줄 ${bad}개`);
   return parts.join(" · ");
 }
@@ -54,7 +62,7 @@ export function removeText(r) {
 export function sheetRows(rows) {
   const out = [["이름", "소속", PLACE_LABEL, "낸 시각", "입력 번호", "교적 대조", "앱 계정"]];
   for (const r of rows || []) {
-    out.push([r.name, `${r.gu} ${r.mok}`, stateText(r.state), r.at ? kstTime(r.at) : "", r.phone || "", checkText(r.phoneCheck, r.state), r.hasApp ? "있음" : "없음"]);
+    out.push([r.name, `${r.gu} ${r.mok}`, stateText(r.state), r.at ? kstTime(r.at) : "", r.phone || "", checkText(r.phoneCheck, r.state), appCellText(r.appAccounts != null ? r.appAccounts : (r.hasApp ? 1 : 0))]);
   }
   return out;
 }

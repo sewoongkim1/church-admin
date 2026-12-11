@@ -3,7 +3,7 @@
 // 이름·소속은 꾸민 값만(홍길동 · 김시험 · 이예시 · 믿음 99) — 공개 저장소다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLACE_LABEL, stateText, placeText, checkText, appText, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
+import { PLACE_LABEL, stateText, placeText, checkText, appText, appCellText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
   from "../js/menus/election/consent-logic.js";
 
 test("동의한 곳 — 칸 이름 「동의한 곳」 · 값 앱 · 종이 · 아직(설계 §3-3 · 친구 2026-12-11)", () => {
@@ -54,7 +54,7 @@ test("기록 모두 지우기는 총괄(super)만 — election 만으로는 단�
 });
 
 test("더하기 결과 글 — 더함 · 건너뜀 · 틀린 줄", () => {
-  assert.equal(addResultText({ added: 3, skipped: 1, bad: [] }), "3줄 더했어요 · 1줄은 이미 있어서 건너뛰었어요");
+  assert.equal(addResultText({ added: 3, skipped: 1, bad: [] }), "3줄 더했어요 · 1줄은 건너뛰었어요(아래에서 확인)");
   assert.equal(addResultText({ added: 0, skipped: 0, bad: [{ line: 2, reason: "x" }] }), "더한 줄이 없어요 · 틀린 줄 1개");
   assert.equal(addResultText({ added: 2, skipped: 0, bad: [{ line: 5, reason: "x" }, { line: 6, reason: "y" }] }), "2줄 더했어요 · 틀린 줄 2개");
   assert.equal(addResultText({ added: 0, skipped: 0, bad: [] }), "더할 줄이 없어요");
@@ -80,6 +80,19 @@ test("엑셀 줄 — 머리글 + 이름·소속·동의한 곳·낸 시각(KST �
   assert.deepEqual(aoa[1], ["홍길동", "믿음 99", "앱", "2026.12.15 15:25", "010-1234-5678", "교적 번호와 다름 — 전화로 확인", "있음"]);
   assert.deepEqual(aoa[2], ["김시험", "믿음 98", "종이", "2026.12.16 09:00", "", "", "없음"]);
   assert.deepEqual(aoa[3], ["이예시", "믿음 97", "아직", "", "", "", "없음"]);
+});
+
+test("앱 계정 칸 글 · 계정 둘 이상 안내 · 건너뛴 줄 글", () => {
+  assert.deepEqual([0, 1, 3].map(appCellText), ["없음", "있음", "있음 · 계정 3"]);
+  assert.equal(appText(true, 2), "앱 계정 있음 · 계정 2");
+  assert.equal(appText(true, 1), "앱 계정 있음");
+  assert.equal(multiNote([{ appAccounts: 1 }]), "");
+  assert.match(multiNote([{ appAccounts: 1 }, { appAccounts: 2 }]), /「계정 N」/);
+  assert.equal(skipLine({ name: "홍길동", gu: "믿음", mok: "99", why: "listed" }), "이미 명단에 있어요 — 홍길동 믿음 99");
+  assert.equal(skipLine({ name: "홍길동", gu: "믿음", mok: "99", why: "repeat" }), "붙여 넣은 글 안에 같은 이름·교구·목장이 또 있어요 — 홍길동 믿음 99");
+  assert.match(SKIP_HELP, /홍길동\(권사\)/);
+  assert.match(addResultText({ added: 1, skipped: 2, bad: [] }), /2줄은 건너뛰었어요\(아래/);
+  assert.equal(sheetRows([{ name: "홍길동", gu: "믿음", mok: "99", state: "none", at: "", phone: "", phoneCheck: "", hasApp: true, appAccounts: 2 }])[1][6], "있음 · 계정 2");
 });
 
 test("파일 이름", () => {
