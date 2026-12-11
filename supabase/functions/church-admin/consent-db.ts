@@ -1,0 +1,142 @@
+// 헌금내역조회동의서(2026-12-11 · 설계 성경암송 docs/superpowers/specs/2026-12-11-offering-consent-design.md §6) — 명단·현황 액션 여섯.
+//   규칙(붙여넣기 나누기·기간 검사)은 consent-rules.ts(순수). index.ts 의 switch 가 makeConsent(...) 의 함수를 부른다.
+// ⚠️ 표·SQL 함수는 성경암송 supabase/offering_consent.sql 의 것 — 여기서 칸·제약·RLS 를 바꾸지 않는다(서비스 키로 읽고 쓴다).
+//    명단에 넣을 때 name·gu·mok 만 준다 — key 는 DB 트리거(oc_roster_set_key)가 oc_key 로 채운다(여기서 줄이지 않는다 · 같은 key 는 23505 → 건너뜀).
+// ⚠️ 응답에 user_id·교적 번호를 싣지 않는다 — 교적 대조는 SQL oc_roster_list() 가 'same'/'diff'/'none' 글자만 준다.
+// ⚠️ 기록(audit) detail 에 이름·번호를 싣지 않는다(줄 id·수만).
+// ⚠️ npm import 를 두지 않는다 — db(supabase 클라이언트)를 받아 쓴다(Node 시험이 이 파일을 import 할 수 있게).
+// ⚠️ 문(authz.ts): 다섯은 election · ocWipe 만 super. 여기서도 ocWipe 는 한 번 더 확인 글(「지움」)을 본다.
+// ⚠️ oc_roster_list() 는 deps.allRows(index.ts — 1000줄씩 .range 로 끝까지 · id 차례)로 받는다. PostgREST 는 max_rows(1000)를 넘는 줄을
+//    오류 없이 잘라 버린다(.limit 을 크게 줘도 못 막는다) — 명단이 1000명을 넘으면 셈·엑셀에서 사람이 조용히 빠진다.
+// ⚠️ ocPaper 는 앱으로 낸 기록을 덮어쓰지 않는다 — 넣기는 ON CONFLICT DO NOTHING(ignoreDuplicates) 뒤 다시 읽어 앱이면 app-done · 풀기는 via='paper' 줄만 지운다.
+import { OC_MAX_ADD, parsePaste, periodOk } from "./consent-rules.ts";
+
+type Db = any;
+type Audit = (ctx: any, action: string, target: string, detail?: Record<string, unknown>) => Promise<void>;
+type Fail = { ok: false; error: string };
+
+const CFG_KEY = "offeringConsent";
+const BAD_ID: Fail = { ok: false, error: "bad-id" };
+const APP_DONE: Fail = { ok: false, error: "app-done" };
+const WIPE_WORD = "지움";
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const idOf = (v: unknown): number => {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+};
+
+// deps — allRows: 1,000줄 쪽 넘기기(index.ts · nf-db.ts 와 같은 꼴)
+export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () => any) => Promise<any[]> }) {
+  // 저장된 기간 — 꼴이 이상하면 null(「모름」과 같이 취급 · 화면은 기간 없음으로 그린다)
+  async function readPeriodRaw(): Promise<any | null> {
+    const { data, error } = await db.from("app_config").select("value").eq("key", CFG_KEY).maybeSingle();
+    if (error) throw error;
+    return data ? data.value : null;
+  }
+  const periodOf = (v: any): { open: string; close: string } | null =>
+    v && typeof v === "object" && typeof v.open === "string" && typeof v.close === "string" && DATE_RE.test(v.open) && DATE_RE.test(v.close) && periodOk(v.open, v.close)
+      ? { open: v.open, close: v.close } : null;
+
+  // ---------- 읽기 ----------
+  async function ocList(_ctx: any, _b: any) {
+    // 명단이 1000줄을 넘어도 모두 — max_rows 에서 조용히 잘리지 않게 쪽 넘기기(쪽 사이 차례가 흔들리지 않게 id 순)
+    const data = await deps.allRows(() => db.rpc("oc_roster_list").order("id", { ascending: true }));
+    const rows = data.map((r: any) => ({
+      id: r.id, name: r.name, gu: r.gu, mok: r.mok,
+      state: r.via === "app" ? "app" : r.via === "paper" ? "paper" : "none",
+      at: r.submitted_at ?? "",
+      phone: r.via === "app" ? (r.phone ?? "") : "",
+      phoneCheck: r.via === "app" && ["same", "diff", "none"].includes(r.phone_check) ? r.phone_check : "",
+      hasApp: !!r.has_app,
+    }));
+    const counts = { all: rows.length, app: 0, paper: 0, none: 0 };
+    for (const r of rows) counts[r.state as "app" | "paper" | "none"]++;
+    return { ok: true, period: periodOf(await readPeriodRaw()), rows, counts };
+  }
+
+  // ---------- 명단에 더하기 ----------
+  async function ocAdd(ctx: any, b: any) {
+    const { rows, bad } = parsePaste(String(b?.text ?? ""));
+    if (rows.length > OC_MAX_ADD) return { ok: false, error: "too-many" };
+    let added = 0, skipped = 0;
+    // 같은 열쇠(oc_key)는 unique 위반(23505) → 건너뜀. 20줄씩 나란히 넣는다.
+    for (let i = 0; i < rows.length; i += 20) {
+      const part = rows.slice(i, i + 20);
+      const res = await Promise.all(part.map((r) => db.from("offering_consent_roster").insert({ name: r.name, gu: r.gu, mok: r.mok })));
+      for (const x of res) {
+        if (!x.error) added++;
+        else if (x.error.code === "23505") skipped++;
+        else throw x.error;
+      }
+    }
+    if (rows.length || bad.length) await audit(ctx, "oc.add", "", { added, skipped, bad: bad.length });
+    return { ok: true, added, skipped, bad };
+  }
+
+  // ---------- 한 줄 빼기 — 동의 기록은 cascade 로 함께 ----------
+  async function ocRemove(ctx: any, b: any) {
+    const id = idOf(b?.id);
+    if (!id) return BAD_ID;
+    const { error } = await db.from("offering_consent_roster").delete().eq("id", id);
+    if (error) throw error;
+    await audit(ctx, "oc.remove", String(id), {});
+    return { ok: true };
+  }
+
+  // ---------- 종이로 받음 표시 · 풀기 — 앱으로 낸 줄에는 안 된다 ----------
+  async function ocPaper(ctx: any, b: any) {
+    const id = idOf(b?.id);
+    if (!id) return BAD_ID;
+    const on = b?.on === true;
+    const { data: ro, error: e1 } = await db.from("offering_consent_roster").select("id").eq("id", id);
+    if (e1) throw e1;
+    if (!ro || !ro.length) return { ok: false, error: "not-found" };
+    const { data: rec, error: e2 } = await db.from("offering_consent_records").select("via").eq("roster_id", id);
+    if (e2) throw e2;
+    if (rec && rec.some((r: any) => r.via === "app")) return APP_DONE;
+    if (on) {
+      const { error } = await db.from("offering_consent_records").upsert(
+        { roster_id: id, via: "paper", phone: "", form_ver: "paper", by_key: String(ctx?.member?.name ?? "").slice(0, 30), submitted_at: new Date().toISOString() },
+        { onConflict: "roster_id", ignoreDuplicates: true });   // ON CONFLICT DO NOTHING — 위에서 읽은 뒤 그 사이 앱으로 낸 기록이 생겨도 덮어쓰지 않는다(이미 종이면 처음 표시 그대로)
+      if (error) throw error;
+      const { data: now, error: e3 } = await db.from("offering_consent_records").select("via").eq("roster_id", id);
+      if (e3) throw e3;
+      if (now && now.some((r: any) => r.via === "app")) return APP_DONE;   // 그 사이 앱으로 냈다 — 바꾼 것이 없으니 기록도 안 남긴다
+    } else {
+      // 종이 표시만 지운다(via='paper') — 앱 기록은 이 줄로 지워지지 않는다
+      const { error } = await db.from("offering_consent_records").delete().eq("roster_id", id).eq("via", "paper");
+      if (error) throw error;
+    }
+    await audit(ctx, "oc.paper", String(id), { on });
+    return { ok: true };
+  }
+
+  // ---------- 받는 기간 — 저장 직전 다시 읽고 이 키만(남의 값은 그대로) ----------
+  async function ocPeriod(ctx: any, b: any) {
+    const open = typeof b?.open === "string" ? b.open : "";
+    const close = typeof b?.close === "string" ? b.close : "";
+    if (!periodOk(open, close)) return { ok: false, error: "bad-period" };
+    const old = await readPeriodRaw();
+    const base = old && typeof old === "object" && !Array.isArray(old) ? old : {};
+    const { error } = await db.from("app_config").upsert(
+      { key: CFG_KEY, value: { ...base, open, close }, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (error) throw error;
+    await audit(ctx, "oc.period", "", { open, close });
+    return { ok: true };
+  }
+
+  // ---------- 기록 모두 지우기 — 총괄만(authz.ts) · 「지움」을 쳐야 ----------
+  async function ocWipe(ctx: any, b: any) {
+    if (b?.confirm !== WIPE_WORD) return { ok: false, error: "need-confirm" };
+    const { error, count } = await db.from("offering_consent_roster").delete({ count: "exact" }).gte("id", 0);
+    if (error) throw error;
+    const { error: e2 } = await db.from("app_config").delete().eq("key", CFG_KEY);
+    if (e2) throw e2;
+    const removed = count ?? 0;
+    await audit(ctx, "oc.wipe", "", { removed });
+    return { ok: true, removed };
+  }
+
+  return { ocList, ocAdd, ocRemove, ocPaper, ocPeriod, ocWipe };
+}

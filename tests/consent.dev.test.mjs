@@ -1,0 +1,138 @@
+// 헌금내역조회동의서(2026-12-11) — 개발 서버에 대고 도는 시험. 네트워크와 개발 비밀 키가 필요해 preflight 에는 넣지 않는다(이름의 .dev.).
+//   set -a; . ~/.church-admin/dev.env; set +a
+//   node --experimental-strip-types --test tests/consent.dev.test.mjs
+// 하는 일: 선거관리위원회(election) 한 분 · 총괄(super) 한 분 · 역할 없는 분 한 분(이메일 로그인 ca-test-oc-…@example.test)을 만들고
+//   ① 문(역할 없는 분 403 · election 은 다섯만 · ocWipe 는 election 403 · 총괄만 need-confirm 까지)
+//   ② 더하기→목록→종이로 받음→풀기→앱으로 낸 줄은 app-done→빼기 한 바퀴 ③ 기간 저장(다른 키는 그대로) ④ 응답에 user_id 글자 없음.
+//   끝나면(실패해도) 시험 줄(이름 ca-oc-…)·기간(원래 값으로)·시험 담당자의 바꾼 기록(admin_audit)·역할·담당자·auth 사용자를 지운다. ocWipe 는 진짜로 부르지 않는다(개발 명단 전체가 지워진다).
+// ⚠️ 키·비밀번호를 찍지 않는다. 개발(ktpwthwqzgcqcrmsafdo)에만 돈다. 성경암송 supabase/offering_consent.sql · SQL 020 이 개발에 들어가 있어야 한다.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+
+const URL_ = process.env.DEV_URL, ANON = process.env.DEV_ANON, SERVICE = process.env.DEV_SERVICE_KEY;
+if (!URL_ || !URL_.includes("ktpwthwqzgcqcrmsafdo")) throw new Error("개발 프로젝트(ktpwthwqzgcqcrmsafdo)에만 돌린다 — dev.env 를 확인할 것");
+if (!ANON || !SERVICE) throw new Error("DEV_ANON·DEV_SERVICE_KEY 가 없다");
+
+const FN = URL_ + "/functions/v1/church-admin";
+const svc = { apikey: SERVICE, "Content-Type": "application/json",
+  ...(SERVICE.startsWith("sb_secret_") ? {} : { Authorization: "Bearer " + SERVICE }) };
+const STAMP = Date.now();
+const TAG = "ca-test-oc-";
+const NAME = "ca-oc-" + STAMP;     // 시험 줄 이름 앞
+
+async function body(res) { const t = await res.text(); try { return JSON.parse(t); } catch { return { raw: t.slice(0, 200) }; } }
+async function rest(path, method = "GET", data, prefer = "return=representation") {
+  const r = await fetch(URL_ + "/rest/v1/" + path, { method, headers: { ...svc, Prefer: prefer }, body: data ? JSON.stringify(data) : undefined });
+  const x = await body(r);
+  assert.ok(r.ok, path + " " + r.status + " " + JSON.stringify(x).slice(0, 200));
+  return x;
+}
+const made = { users: [], members: [] };
+async function makeUser(label, roles) {
+  const email = `${TAG}${label}-${STAMP}@example.test`, password = "T" + STAMP + "!x";
+  const u = await body(await fetch(URL_ + "/auth/v1/admin/users", { method: "POST", headers: svc, body: JSON.stringify({ email, password, email_confirm: true }) }));
+  assert.ok(u.id, "사용자 만들기 실패");
+  made.users.push(u.id);
+  const s = await body(await fetch(URL_ + "/auth/v1/token?grant_type=password", { method: "POST",
+    headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) }));
+  assert.ok(s.access_token, "로그인 실패");
+  const [m] = await rest("admin_members", "POST", { auth_user_id: u.id, name: `시험-${label}`, gu: "사랑", mok: "1", status: "active" });
+  made.members.push(m.id);
+  for (const role_id of roles) await rest("admin_role_grants", "POST", { member_id: m.id, role_id });
+  return s.access_token;
+}
+async function call(token, action, extra = {}) {
+  const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: ANON, Authorization: "Bearer " + token },
+    body: JSON.stringify({ ...extra, action }) });
+  return { status: r.status, body: await body(r) };
+}
+
+const who = {};
+let oldPeriod;   // undefined = 시험 전에 없었다
+before(async () => {
+  who.election = await makeUser("el", ["election"]);
+  who.super = await makeUser("su", ["super"]);
+  who.none = await makeUser("none", []);
+  const cfg = await rest("app_config?key=eq.offeringConsent&select=value");
+  oldPeriod = cfg.length ? cfg[0].value : undefined;
+});
+after(async () => {
+  await rest(`offering_consent_roster?name=like.${NAME}*`, "DELETE", undefined, "return=minimal");   // 기록은 cascade
+  if (oldPeriod === undefined) await rest("app_config?key=eq.offeringConsent", "DELETE", undefined, "return=minimal");
+  else await rest("app_config?on_conflict=key", "POST", { key: "offeringConsent", value: oldPeriod }, "resolution=merge-duplicates,return=minimal");
+  if (made.members.length) {
+    const ids = made.members.join(",");
+    // 바꾼 기록(oc.*)을 먼저 — admin_audit.member_id 는 on delete set null 이라 담당자를 먼저 지우면 주인 없는 줄이 개발에 쌓인다
+    await rest(`admin_audit?member_id=in.(${ids})`, "DELETE", undefined, "return=minimal");
+    await rest(`admin_role_grants?member_id=in.(${ids})`, "DELETE", undefined, "return=minimal");
+    await rest(`admin_members?id=in.(${ids})`, "DELETE", undefined, "return=minimal");
+  }
+  for (const id of made.users) await fetch(URL_ + "/auth/v1/admin/users/" + id, { method: "DELETE", headers: svc });
+});
+
+test("문 — 역할 없는 분은 막히고 election 은 다섯을 본다 · ocWipe 는 election 도 403", async () => {
+  for (const a of ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPeriod", "ocWipe"]) {
+    const r = await call(who.none, a, {});
+    assert.deepEqual([r.status, r.body.error], [403, "forbidden"], a);
+  }
+  const ok = await call(who.election, "ocList");
+  assert.equal(ok.status, 200, JSON.stringify(ok.body).slice(0, 200));
+  assert.equal(ok.body.ok, true);
+  const wipe = await call(who.election, "ocWipe", { confirm: "지움" });
+  assert.deepEqual([wipe.status, wipe.body.error], [403, "forbidden"]);        // 「지움」을 쳐도 election 만으로는 안 된다
+  const sw = await call(who.super, "ocWipe", { confirm: "" });                 // 총괄은 문을 지나고 확인 글에서 멈춘다 — 지우지 않는다
+  assert.deepEqual([sw.status, sw.body.ok, sw.body.error], [200, false, "need-confirm"]);
+});
+
+test("한 바퀴 — 더하기 → 목록 → 종이로 받음 → 풀기 → 앱으로 낸 줄은 app-done → 빼기", async () => {
+  const text = `성명\t교구\t목장\n${NAME}가\t믿음교구\t99목장\n${NAME}나\t믿음\t98\n${NAME}가\t믿음\t099\n나쁜줄\t믿음`;
+  const add = await call(who.election, "ocAdd", { text });
+  assert.equal(add.status, 200, JSON.stringify(add.body).slice(0, 200));
+  assert.deepEqual([add.body.added, add.body.skipped, add.body.bad.length], [2, 1, 1]);   // 「믿음교구/99목장」 = 「믿음/099」 → 같은 줄(oc_key)
+
+  const list = await call(who.election, "ocList");
+  const mine = list.body.rows.filter((r) => r.name.startsWith(NAME));
+  assert.equal(mine.length, 2);
+  assert.ok(mine.every((r) => r.state === "none" && r.at === "" && typeof r.hasApp === "boolean"));
+  assert.ok(!/user_id/.test(JSON.stringify(list.body)));
+  assert.equal(list.body.counts.all, list.body.counts.app + list.body.counts.paper + list.body.counts.none);
+  const [a, b] = mine;
+
+  assert.deepEqual((await call(who.election, "ocPaper", { id: a.id, on: true })).body, { ok: true });
+  const after1 = (await call(who.election, "ocList")).body.rows.find((r) => r.id === a.id);
+  assert.equal(after1.state, "paper");
+  assert.ok(after1.at);
+  assert.deepEqual((await call(who.election, "ocPaper", { id: a.id, on: false })).body, { ok: true });
+  assert.equal((await call(who.election, "ocList")).body.rows.find((r) => r.id === a.id).state, "none");
+
+  // 앱으로 낸 줄은(서비스 키로 한 줄 만들어) 종이 표시·풀기가 안 된다
+  await rest("offering_consent_records", "POST", { roster_id: b.id, via: "app", phone: "010-1234-5678", form_ver: "test", by_key: "ca-oc-test" }, "return=minimal");
+  const appRow = (await call(who.election, "ocList")).body.rows.find((r) => r.id === b.id);
+  assert.deepEqual([appRow.state, appRow.phone], ["app", "010-1234-5678"]);
+  assert.ok(["same", "diff", "none"].includes(appRow.phoneCheck));
+  assert.equal((await call(who.election, "ocPaper", { id: b.id, on: true })).body.error, "app-done");
+  assert.equal((await call(who.election, "ocPaper", { id: b.id, on: false })).body.error, "app-done");
+
+  assert.deepEqual((await call(who.election, "ocRemove", { id: b.id })).body, { ok: true });
+  assert.equal((await call(who.election, "ocList")).body.rows.some((r) => r.id === b.id), false);
+  const rec = await rest(`offering_consent_records?roster_id=eq.${b.id}&select=roster_id`);
+  assert.equal(rec.length, 0);                                                   // 기록도 함께(cascade)
+  assert.equal((await call(who.election, "ocRemove", { id: 0 })).body.error, "bad-id");
+});
+
+test("받는 기간 — 틀리면 bad-period · 맞으면 목록에 · 다른 키는 그대로", async () => {
+  assert.equal((await call(who.election, "ocPeriod", { open: "2026-12-31", close: "2026-12-14" })).body.error, "bad-period");
+  assert.deepEqual((await call(who.election, "ocPeriod", { open: "2026-12-14", close: "2026-12-31" })).body, { ok: true });
+  assert.deepEqual((await call(who.election, "ocList")).body.period, { open: "2026-12-14", close: "2026-12-31" });
+  const row = await rest("app_config?key=eq.offeringConsent&select=value");
+  assert.equal(row[0].value.open, "2026-12-14");
+});
+
+test("바꾼 기록 — 이번 시험 담당자의 oc.* 이 남고 이름·번호가 없다", async () => {
+  const rows = await rest(`admin_audit?member_id=in.(${made.members.join(",")})&action=like.oc.*&order=at.desc&limit=20&select=action,target,detail`);
+  assert.ok(rows.some((r) => r.action === "oc.add"));
+  assert.ok(rows.some((r) => r.action === "oc.paper"));
+  assert.ok(rows.some((r) => r.action === "oc.period"));
+  assert.ok(!JSON.stringify(rows).includes(NAME), "기록에 이름이 들어갔다");
+  assert.ok(!/010-/.test(JSON.stringify(rows)));
+});

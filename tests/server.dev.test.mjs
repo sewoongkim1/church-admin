@@ -131,6 +131,13 @@ const PROBE = {
   meditationWeeks: {},                                             // 🌿 매일 묵상 — 읽기만
   getVerses: {},                                                   // 📊 통계 구절별 현황의 말씀 이름 — 성경암송 공개 말씀 목록 읽기만(2026-10-13)
   featureUsage: {},                                                // 📤 보내기 · 💬 게시판(2026-11) — 성경암송 feature_log 다섯 값 읽기만 · 기간 없음 = 전체 · 아무것도 쓰지 않는다
+  // 헌금내역조회동의서(2026-12-11) — 읽기거나 틀린 입력(bad-id · bad-period · need-confirm)이라 아무것도 쓰지도 기록하지도 않는다
+  ocList: {},
+  ocAdd: { text: "" },                                             // 빈 글 — 더하지도 기록하지도 않는다
+  ocRemove: { id: 0 },                                             // bad-id
+  ocPaper: { id: 0, on: true },                                    // bad-id
+  ocPeriod: { open: "", close: "" },                               // bad-period
+  ocWipe: { confirm: "" },                                         // need-confirm — 지우지 않는다
   // 새가족(1단계 · 2026-10-07) — 읽기거나, 없는 줄(not-found)·틀린 입력(no-consent·no-name·bad-which)이라 아무것도 쓰지도 기록하지도 않는다
   nfMe: {},
   nfStaffList: {},

@@ -75,6 +75,7 @@ import { buildStats as buildMinistryStats } from "./ministry-stats.ts";
 import { buildApplyStats, peopleReqError, pickApplyPeople, type ApplyInput } from "./apply-stats.ts";   // 📈 2027 신청 분석(2026-11-30)
 import { findAppUserOfPerson, makeEdu } from "./edu-db.ts";
 import { makeDuty } from "./duty-db.ts";
+import { makeConsent } from "./consent-db.ts";
 import { makeNf } from "./nf-db.ts";
 import { dutyNotifyOut } from "./duty-rules.ts";
 import { rosterIdent, rosterIdentity } from "./edu-rules.ts";
@@ -2798,6 +2799,9 @@ const duty = makeDuty(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx,
   dutyNotify: notifyDuty });
 // 새가족(2026-10-07 · nf-db.ts) — 인도자·섬김이 고르기의 명부 찾기는 성경필사·교육과 같은 함수(교인ID 없음 · 기록 people.lookup from:"newfamily").
 const nf = makeNf(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b, "newfamily"), allRows });
+// 헌금내역조회동의서(2026-12-11 · consent-db.ts) — 명단·현황. 표·함수는 성경암송 supabase/offering_consent.sql 의 것.
+//   allRows = 1000줄 쪽 넘기기(명단이 PostgREST max_rows 에서 조용히 잘리지 않게 — nf 와 같은 꼴)
+const consent = makeConsent(db, audit, { allRows });
 
 // ---------- 성경필사(암송) — 이름을 누르면 교적 창 (Task 16 · 2026-09-30) ----------
 // 설계 §0 「이름을 누르면 교적 창」·§2 evPerson·§3 · 친구 결정 §8-8. 고르는 규칙·응답 모양은 events-person.ts(순수 함수)에 있다.
@@ -3323,6 +3327,13 @@ Deno.serve(async (req) => {
       case "eduCertSettings":    return json(await edu.eduCertSettings(ctx));
       case "eduCertSettingsSave": return json(await edu.eduCertSettingsSave(ctx, b));
       case "eduStats":           return json(await edu.eduStats(ctx, b));   // 📊 교육 통계(4단계 C · 2026-10-06)
+      // 📝 헌금내역조회동의서(2026-12-11 · 역할 election · ocWipe 만 super — authz.ts)
+      case "ocList":          return json(await consent.ocList(ctx, b));
+      case "ocAdd":           return json(await consent.ocAdd(ctx, b));
+      case "ocRemove":        return json(await consent.ocRemove(ctx, b));
+      case "ocPaper":         return json(await consent.ocPaper(ctx, b));
+      case "ocPeriod":        return json(await consent.ocPeriod(ctx, b));
+      case "ocWipe":          return json(await consent.ocWipe(ctx, b));
       // 봉사 당번(1단계 · 2026-10-06 · duty-db.ts) — 맡은 당번 확인은 그쪽(mayTouch · 줄 번호 → 당번)
       case "dutyBoardList":       return json(await duty.dutyBoardList(ctx));
       case "dutyBoardSave":       return json(await duty.dutyBoardSave(ctx, b));

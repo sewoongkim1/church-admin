@@ -1,0 +1,230 @@
+// 헌금내역조회동의서(2026-12-11) — consent-db.ts 서버 논리를 가짜 db 로 본다(네트워크 없음 · preflight 가능).
+//   node --experimental-strip-types --test tests/consent-db.test.mjs
+// 이름·소속은 꾸민 값만(홍길동 · 김시험 · 이예시 · 믿음 99) — 공개 저장소다.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makeConsent } from "../supabase/functions/church-admin/consent-db.ts";
+
+// 아주 작은 가짜 supabase 클라이언트 — 표 셋(roster · records · app_config)과 rpc oc_roster_list 만. 같은 key 를 넣으면 23505.
+//   rpc 는 PostgREST 처럼 한 번에 max_rows(1000)줄까지만 준다(.limit 을 크게 줘도 조용히 잘린다) · .range(from, to) 로 쪽을 고른다 · 부른 꼴은 t.rpcCalls 에.
+//   records upsert 는 { ignoreDuplicates: true } 면 ON CONFLICT DO NOTHING · t.beforeWrite 는 읽은 뒤·쓰기 전에 끼어드는 일(경합 시험).
+function fakeDb(seed = {}) {
+  const t = { roster: [...(seed.roster || [])], records: [...(seed.records || [])], cfg: { ...(seed.cfg || {}) }, nextId: 100,
+    rpcRows: seed.rpcRows || [], rpcCalls: [], beforeWrite: null };
+  const keyOf = (r) => `${r.name}|${r.gu}|${r.mok}`;
+  const chain = (table) => {
+    const st = { filters: [], op: null, payload: null, opts: null };
+    const run = () => {
+      if (table === "offering_consent_roster") {
+        if (st.op === "insert") {
+          if (t.roster.some((x) => keyOf(x) === keyOf(st.payload))) return { error: { code: "23505", message: "dup" } };
+          t.roster.push({ id: t.nextId++, ...st.payload });
+          return { error: null };
+        }
+        const match = (x) => st.filters.every(([c, v, k]) => (k === "gte" ? x[c] >= v : x[c] === v));
+        if (st.op === "delete") {
+          const gone = t.roster.filter(match);
+          t.roster = t.roster.filter((x) => !match(x));
+          t.records = t.records.filter((r) => t.roster.some((x) => x.id === r.roster_id));   // cascade
+          return { error: null, count: gone.length };
+        }
+        if (st.op === "select") return { data: t.roster.filter(match), error: null };
+      }
+      if (table === "offering_consent_records") {
+        const match = (x) => st.filters.every(([c, v]) => x[c] === v);
+        if (st.op === "select") return { data: t.records.filter(match), error: null };
+        if (st.op === "upsert") {
+          if (t.beforeWrite) { const f = t.beforeWrite; t.beforeWrite = null; f(t); }
+          const has = t.records.some((r) => r.roster_id === st.payload.roster_id);
+          if (has && st.opts && st.opts.ignoreDuplicates) return { error: null };      // ON CONFLICT DO NOTHING — 있던 줄 그대로
+          t.records = t.records.filter((r) => r.roster_id !== st.payload.roster_id);
+          t.records.push({ ...st.payload });
+          return { error: null };
+        }
+        if (st.op === "delete") { t.records = t.records.filter((x) => !match(x)); return { error: null }; }
+      }
+      if (table === "app_config") {
+        const key = (st.filters.find(([c]) => c === "key") || [])[1];
+        if (st.op === "select") return { data: key in t.cfg ? { value: t.cfg[key] } : null, error: null };
+        if (st.op === "upsert") { t.cfg[st.payload.key] = st.payload.value; return { error: null }; }
+        if (st.op === "delete") { delete t.cfg[key]; return { error: null }; }
+      }
+      throw new Error("가짜 db 가 모르는 호출: " + table + " " + st.op);
+    };
+    const q = {
+      select() { st.op = st.op || "select"; return q; },
+      insert(p) { st.op = "insert"; st.payload = p; return q; },
+      upsert(p, o) { st.op = "upsert"; st.payload = p; st.opts = o || null; return q; },
+      delete(o) { st.op = "delete"; st.opts = o; return q; },
+      eq(c, v) { st.filters.push([c, v, "eq"]); return q; },
+      gte(c, v) { st.filters.push([c, v, "gte"]); return q; },
+      maybeSingle() { return Promise.resolve(run()); },
+      then(res, rej) { return Promise.resolve(run()).then(res, rej); },
+    };
+    return q;
+  };
+  const rpc = (name) => {
+    const call = { name, order: null, range: null };
+    t.rpcCalls.push(call);
+    const q = {
+      order(col) { call.order = col; return q; },
+      range(a, b) { call.range = [a, b]; return q; },
+      then(res, rej) {
+        if (name !== "oc_roster_list") return Promise.resolve({ data: null, error: { message: "no rpc" } }).then(res, rej);
+        const [a, b] = call.range || [0, Infinity];
+        return Promise.resolve({ data: t.rpcRows.slice(a, Math.min(b + 1, a + 1000)), error: null }).then(res, rej);
+      },
+    };
+    return q;
+  };
+  return { t, from: (table) => chain(table), rpc };
+}
+// index.ts 의 allRows 와 같은 꼴 — 1000줄씩 .range 로 빈 쪽이 나올 때까지(makeConsent 는 이것을 deps 로 받는다 · nf-db.ts 와 같은 꼴)
+const deps = {
+  allRows: async (build) => {
+    const out = [];
+    for (let from = 0, guard = 0; guard < 100; guard++) {
+      const { data, error } = await build().range(from, from + 999);
+      if (error) throw error;
+      const got = data ?? [];
+      if (!got.length) return out;
+      out.push(...got);
+      from += got.length;
+    }
+    throw new Error("too-many-pages");
+  },
+};
+const logs = [];
+const audit = async (ctx, action, target, detail = {}) => { logs.push({ action, target, detail }); };
+const ctx = { roles: ["election"], member: { id: "m1", name: "시험담당" } };
+
+test("ocAdd — 머리글·빈 줄은 건너뛰고 더한다 · 같은 줄은 건너뜀으로 센다 · 틀린 줄은 bad", async () => {
+  const db = fakeDb(); const c = makeConsent(db, audit, deps);
+  const r = await c.ocAdd(ctx, { text: "성명\t교구\t목장\n홍길동\t믿음\t99\n김시험\t믿음\t98\n홍길동\t믿음\t99\n\n나쁜줄\t믿음" });
+  assert.deepEqual([r.ok, r.added, r.skipped], [true, 2, 1]);
+  assert.deepEqual(r.bad.map((b) => b.line), [6]);
+  assert.equal(db.t.roster.length, 2);
+  const log = logs.at(-1);
+  assert.equal(log.action, "oc.add");
+  assert.deepEqual(log.detail, { added: 2, skipped: 1, bad: 1 });   // 이름이 기록에 없다
+});
+
+test("ocAdd — 500줄을 넘으면 too-many · 아무것도 더하지 않는다", async () => {
+  const db = fakeDb(); const c = makeConsent(db, audit, deps);
+  const text = Array.from({ length: 501 }, (_, i) => `시험${i}\t믿음\t${i + 1}`).join("\n");
+  const r = await c.ocAdd(ctx, { text });
+  assert.deepEqual([r.ok, r.error], [false, "too-many"]);
+  assert.equal(db.t.roster.length, 0);
+});
+
+test("ocAdd — 글이 비었으면 아무것도 안 하고 기록도 안 남긴다", async () => {
+  const db = fakeDb(); const c = makeConsent(db, audit, deps); const n = logs.length;
+  const r = await c.ocAdd(ctx, { text: "  \n " });
+  assert.deepEqual([r.ok, r.added, r.skipped, r.bad], [true, 0, 0, []]);
+  assert.equal(logs.length, n);
+});
+
+test("ocList — 상태·셈 · 기간 · 응답에 user_id·교적 번호가 없다", async () => {
+  const db = fakeDb({
+    cfg: { offeringConsent: { open: "2026-12-14", close: "2026-12-31" } },
+    rpcRows: [
+      { id: 1, name: "홍길동", gu: "믿음", mok: "99", via: "app", phone: "010-1234-5678", submitted_at: "2026-12-15T01:02:03Z", has_app: true, phone_check: "same" },
+      { id: 2, name: "김시험", gu: "믿음", mok: "98", via: "paper", phone: "", submitted_at: "2026-12-16T00:00:00Z", has_app: false, phone_check: "" },
+      { id: 3, name: "이예시", gu: "믿음", mok: "97", via: null, phone: "", submitted_at: null, has_app: true, phone_check: "" },
+    ],
+  });
+  const r = await makeConsent(db, audit, deps).ocList(ctx, {});
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.period, { open: "2026-12-14", close: "2026-12-31" });
+  assert.deepEqual(r.counts, { all: 3, app: 1, paper: 1, none: 1 });
+  assert.deepEqual(r.rows.map((x) => x.state), ["app", "paper", "none"]);
+  assert.equal(r.rows[0].phoneCheck, "same");
+  assert.equal(r.rows[0].hasApp, true);
+  assert.equal(r.rows[2].at, "");
+  assert.ok(!/user_id|phone_digits|church/.test(JSON.stringify(r)));
+});
+
+test("ocList — 명단이 1000줄을 넘어도 모두 받는다(PostgREST max_rows 에서 조용히 잘리지 않게 deps.allRows 로 id 차례 쪽 넘기기)", async () => {
+  const rpcRows = Array.from({ length: 2345 }, (_, i) => ({ id: i + 1, name: `시험${i}`, gu: "믿음", mok: String(i + 1),
+    via: i < 5 ? "paper" : null, phone: "", submitted_at: i < 5 ? "2026-12-16T00:00:00Z" : null, has_app: false, phone_check: "" }));
+  const db = fakeDb({ rpcRows });
+  const r = await makeConsent(db, audit, deps).ocList(ctx, {});
+  assert.equal(r.rows.length, 2345);
+  assert.deepEqual(r.counts, { all: 2345, app: 0, paper: 5, none: 2340 });
+  assert.equal(r.rows.at(-1).id, 2345);
+  assert.deepEqual(db.t.rpcCalls.map((x) => [x.name, x.order, x.range]), [
+    ["oc_roster_list", "id", [0, 999]], ["oc_roster_list", "id", [1000, 1999]],
+    ["oc_roster_list", "id", [2000, 2999]], ["oc_roster_list", "id", [2345, 3344]],
+  ]);
+});
+
+test("ocList — 기간이 없거나 이상하면 period 는 null", async () => {
+  for (const v of [undefined, { open: "x", close: "y" }, "문자열", { open: "2026-12-31", close: "2026-12-14" }]) {
+    const db = fakeDb({ cfg: v === undefined ? {} : { offeringConsent: v } });
+    assert.equal((await makeConsent(db, audit, deps).ocList(ctx, {})).period, null);
+  }
+});
+
+test("ocPaper — 종이로 받음 표시 · 풀기 · 앱으로 낸 줄은 app-done", async () => {
+  const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }, { id: 2, name: "김시험", gu: "믿음", mok: "98" }],
+    records: [{ roster_id: 2, via: "app", phone: "010-0000-0000", form_ver: "v1", by_key: "x", submitted_at: "t" }] });
+  const c = makeConsent(db, audit, deps);
+  assert.deepEqual(await c.ocPaper(ctx, { id: 1, on: true }), { ok: true });
+  assert.equal(db.t.records.find((r) => r.roster_id === 1).via, "paper");
+  assert.equal(db.t.records.find((r) => r.roster_id === 1).form_ver, "paper");
+  assert.deepEqual(await c.ocPaper(ctx, { id: 1, on: false }), { ok: true });
+  assert.equal(db.t.records.some((r) => r.roster_id === 1), false);
+  const app = await c.ocPaper(ctx, { id: 2, on: true });
+  assert.deepEqual([app.ok, app.error], [false, "app-done"]);
+  const off = await c.ocPaper(ctx, { id: 2, on: false });
+  assert.deepEqual([off.ok, off.error], [false, "app-done"]);          // 종이 풀기도 앱으로 낸 줄에는 안 된다
+  assert.equal(db.t.records.find((r) => r.roster_id === 2).via, "app");
+  assert.equal((await c.ocPaper(ctx, { id: 999, on: true })).error, "not-found");
+  assert.equal((await c.ocPaper(ctx, { id: "abc", on: true })).error, "bad-id");
+});
+
+test("ocPaper — 읽은 뒤·쓰기 전에 앱으로 낸 기록이 생겨도 덮어쓰지 않는다(ON CONFLICT DO NOTHING 뒤 다시 읽어 app-done · 기록 안 남김)", async () => {
+  const appRec = { roster_id: 1, via: "app", phone: "010-1234-5678", form_ver: "2026-12-v1", by_key: "k", submitted_at: "2026-12-15T06:25:00Z" };
+  const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }] });
+  db.t.beforeWrite = (t) => t.records.push({ ...appRec });
+  const n = logs.length;
+  const r = await makeConsent(db, audit, deps).ocPaper(ctx, { id: 1, on: true });
+  assert.deepEqual([r.ok, r.error], [false, "app-done"]);
+  assert.deepEqual(db.t.records, [appRec]);            // 앱 기록(번호·시각) 그대로
+  assert.equal(logs.length, n);                         // 바뀐 것이 없으니 기록도 없다
+});
+
+test("ocRemove — 그 줄과 동의 기록(cascade)이 사라진다 · 없는 줄·틀린 id", async () => {
+  const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }], records: [{ roster_id: 1, via: "paper" }] });
+  const c = makeConsent(db, audit, deps);
+  assert.deepEqual(await c.ocRemove(ctx, { id: 1 }), { ok: true });
+  assert.equal(db.t.roster.length, 0); assert.equal(db.t.records.length, 0);
+  assert.equal((await c.ocRemove(ctx, { id: 0 })).error, "bad-id");
+  assert.equal((await c.ocRemove(ctx, { id: -3 })).error, "bad-id");
+});
+
+test("ocPeriod — 틀린 날짜는 bad-period · 저장은 offeringConsent 키만(다른 칸은 그대로)", async () => {
+  const db = fakeDb({ cfg: { offeringConsent: { open: "2026-12-01", close: "2026-12-02", memo: "keep" }, other: { a: 1 } } });
+  const c = makeConsent(db, audit, deps);
+  assert.equal((await c.ocPeriod(ctx, { open: "2026-12-31", close: "2026-12-14" })).error, "bad-period");
+  assert.deepEqual(await c.ocPeriod(ctx, { open: "2026-12-14", close: "2026-12-31" }), { ok: true });
+  assert.deepEqual(db.t.cfg.offeringConsent, { open: "2026-12-14", close: "2026-12-31", memo: "keep" });
+  assert.deepEqual(db.t.cfg.other, { a: 1 });
+});
+
+test("ocWipe — 「지움」이 아니면 need-confirm(아무것도 안 지운다) · 맞으면 명단·기간 모두", async () => {
+  const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }, { id: 2, name: "김시험", gu: "믿음", mok: "98" }],
+    records: [{ roster_id: 1, via: "paper" }], cfg: { offeringConsent: { open: "2026-12-14", close: "2026-12-31" }, other: 1 } });
+  const c = makeConsent(db, audit, deps);
+  for (const bad of ["", "지워", " 지움 ", undefined, "지움지움"]) {
+    const r = await c.ocWipe({ roles: ["super"], member: { id: "m" } }, { confirm: bad });
+    assert.deepEqual([r.ok, r.error], [false, "need-confirm"], String(bad));
+  }
+  assert.equal(db.t.roster.length, 2);
+  const r = await c.ocWipe({ roles: ["super"], member: { id: "m" } }, { confirm: "지움" });
+  assert.deepEqual([r.ok, r.removed], [true, 2]);
+  assert.equal(db.t.roster.length, 0); assert.equal(db.t.records.length, 0);
+  assert.equal("offeringConsent" in db.t.cfg, false);
+  assert.equal(db.t.cfg.other, 1);
+  assert.deepEqual(logs.at(-1), { action: "oc.wipe", target: "", detail: { removed: 2 } });
+});
