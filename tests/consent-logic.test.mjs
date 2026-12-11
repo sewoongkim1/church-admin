@@ -3,7 +3,7 @@
 // 이름·소속은 꾸민 값만(홍길동 · 김시험 · 이예시 · 믿음 99) — 공개 저장소다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLACE_LABEL, stateText, placeText, checkText, appText, appCellText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
+import { PLACE_LABEL, stateText, placeText, checkText, appText, appCellText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
   from "../js/menus/election/consent-logic.js";
 
 test("동의한 곳 — 칸 이름 「동의한 곳」 · 값 앱 · 종이 · 아직(설계 §3-3 · 친구 2026-12-11)", () => {
@@ -105,4 +105,9 @@ test("종이 일괄 등록 결과 글", () => {
   assert.equal(paperBulkText({ marked: 0, already: 0, appDone: 0, notListed: [], bad: [] }), "종이로 표시 0");
   const many = Array.from({ length: 7 }, (_, i) => ({ name: `가${i}`, gu: "믿음", mok: "1" }));
   assert.match(paperBulkText({ marked: 0, notListed: many }), /명단에 없음 7\(.*가4 믿음 1 외\)/);
+});
+
+test("revokeText — 동의 취소 확인 글(명단에는 남고 다시 내실 수 있다 · 번호를 고칠 때도)", () => {
+  assert.equal(revokeText({ name: "홍길동", gu: "믿음", mok: "99", state: "app" }),
+    "홍길동 (믿음 99) — 앱으로 낸 동의를 취소해요. 명단에는 그대로 남아, 이분 앱에 다시 빈 동의서가 보이고 다시 내실 수 있어요(전화번호를 고치실 때도 이렇게 해요). 되돌릴 수 없어요.");
 });

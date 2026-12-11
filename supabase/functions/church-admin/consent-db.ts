@@ -97,6 +97,21 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     return { ok: true };
   }
 
+  // ---------- 동의 취소 — 앱으로 낸 동의 기록만 지운다(명단 줄은 그대로 → 그분 앱에 다시 빈 동의서 · 번호를 고칠 때도) · 친구 2026-12-11 ----------
+  //   종이 표시는 여기서 안 지운다(「종이 풀기」) · 기록이 없으면 no-record
+  async function ocRevoke(ctx: any, b: any) {
+    const id = idOf(b?.id);
+    if (!id) return BAD_ID;
+    const { data: rec, error: e1 } = await db.from("offering_consent_records").select("via").eq("roster_id", id);
+    if (e1) throw e1;
+    if (!rec || !rec.length) return { ok: false, error: "no-record" };
+    if (!rec.some((r: any) => r.via === "app")) return { ok: false, error: "paper-done" };
+    const { error } = await db.from("offering_consent_records").delete().eq("roster_id", id).eq("via", "app");
+    if (error) throw error;
+    await audit(ctx, "oc.revoke", String(id), {});
+    return { ok: true };
+  }
+
   // ---------- 종이로 받음 표시 · 풀기 — 앱으로 낸 줄에는 안 된다 ----------
   async function ocPaper(ctx: any, b: any) {
     const id = idOf(b?.id);
@@ -195,5 +210,5 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     return { ok: true, removed };
   }
 
-  return { ocList, ocAdd, ocRemove, ocPaper, ocPaperBulk, ocPeriod, ocWipe };
+  return { ocList, ocAdd, ocRemove, ocRevoke, ocPaper, ocPaperBulk, ocPeriod, ocWipe };
 }

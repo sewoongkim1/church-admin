@@ -51,6 +51,11 @@ export function addResultText(r) {
   return parts.join(" · ");
 }
 
+// 「동의 취소」 확인 글 — 앱으로 낸 기록만 지우고 명단에는 남는다(다시 내실 수 있다 · 번호를 고칠 때도 이 길 · 친구 2026-12-11)
+export function revokeText(r) {
+  return `${r.name} (${r.gu} ${r.mok}) — 앱으로 낸 동의를 취소해요. 명단에는 그대로 남아, 이분 앱에 다시 빈 동의서가 보이고 다시 내실 수 있어요(전화번호를 고치실 때도 이렇게 해요). 되돌릴 수 없어요.`;
+}
+
 // 「빼기」 확인 글 — 동의 기록도 함께 지워진다는 것과 그 쓰임(성도님 앱에 「제출 취소」는 없다 — 동의를 거두시거나 번호를 고치실 때 이 길 · 친구 2026-12-11)
 export function removeText(r) {
   const who = `${r.name} (${r.gu} ${r.mok})`;

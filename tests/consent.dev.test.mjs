@@ -117,6 +117,13 @@ test("한 바퀴 — 더하기 → 목록 → 종이로 받음 → 풀기 → �
   assert.equal((await call(who.election, "ocPaper", { id: b.id, on: true })).body.error, "app-done");
   assert.equal((await call(who.election, "ocPaper", { id: b.id, on: false })).body.error, "app-done");
 
+  // 동의 취소 — 앱 기록만 지우고 명단 줄은 그대로
+  assert.deepEqual((await call(who.election, "ocRevoke", { id: b.id })).body, { ok: true });
+  assert.equal((await rest(`offering_consent_records?roster_id=eq.${b.id}&select=roster_id`)).length, 0);
+  assert.equal((await call(who.election, "ocList")).body.rows.find((r) => r.id === b.id).state, "none");
+  assert.equal((await call(who.election, "ocRevoke", { id: b.id })).body.error, "no-record");
+  assert.equal((await call(who.election, "ocRevoke", { id: 0 })).body.error, "bad-id");
+
   assert.deepEqual((await call(who.election, "ocRemove", { id: b.id })).body, { ok: true });
   assert.equal((await call(who.election, "ocList")).body.rows.some((r) => r.id === b.id), false);
   const rec = await rest(`offering_consent_records?roster_id=eq.${b.id}&select=roster_id`);

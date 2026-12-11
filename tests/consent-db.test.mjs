@@ -227,6 +227,26 @@ test("ocRemove — 그 줄과 동의 기록(cascade)이 사라진다 · 없는 �
   assert.equal((await c.ocRemove(ctx, { id: -3 })).error, "bad-id");
 });
 
+test("ocRevoke — 앱으로 낸 기록만 지우고 명단 줄은 남는다 · 기록 없음 · 종이는 지우지 않음 · 틀린 id · 감사 기록(이름·번호 없음)", async () => {
+  const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }, { id: 2, name: "김시험", gu: "믿음", mok: "98" }, { id: 3, name: "이예시", gu: "믿음", mok: "97" }],
+    records: [{ roster_id: 1, via: "app", phone: "010-1234-5678" }, { roster_id: 2, via: "paper" }] });
+  const c = makeConsent(db, audit, deps);
+  assert.deepEqual(await c.ocRevoke(ctx, { id: 1 }), { ok: true });
+  assert.equal(db.t.roster.length, 3);                                       // 명단 줄은 그대로
+  assert.deepEqual(db.t.records.map((r) => r.roster_id), [2]);               // 앱 기록만 사라짐
+  const log = logs.at(-1);
+  assert.deepEqual([log.action, log.target, log.detail], ["oc.revoke", "1", {}]);
+  assert.ok(!/홍길동|010/.test(JSON.stringify(log)));
+  assert.equal((await c.ocRevoke(ctx, { id: 3 })).error, "no-record");
+  assert.equal((await c.ocRevoke(ctx, { id: 1 })).error, "no-record");
+  const n = logs.length;
+  assert.equal((await c.ocRevoke(ctx, { id: 2 })).error, "paper-done");
+  assert.deepEqual(db.t.records.map((r) => r.roster_id), [2]);               // 종이 표시는 그대로
+  assert.equal(logs.length, n);
+  assert.equal((await c.ocRevoke(ctx, { id: 0 })).error, "bad-id");
+  assert.equal((await c.ocRevoke(ctx, { id: "abc" })).error, "bad-id");
+});
+
 test("ocPeriod — 틀린 날짜는 bad-period · 저장은 offeringConsent 키만(다른 칸은 그대로)", async () => {
   const db = fakeDb({ cfg: { offeringConsent: { open: "2026-12-01", close: "2026-12-02", memo: "keep" }, other: { a: 1 } } });
   const c = makeConsent(db, audit, deps);

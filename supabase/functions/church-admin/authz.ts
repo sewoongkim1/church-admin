@@ -285,6 +285,7 @@ export const ACTION_ROLES: Record<string, string | string[] | null> = {
   ocList: "election",
   ocAdd: "election",
   ocRemove: "election",
+  ocRevoke: "election",
   ocPaper: "election",
   ocPaperBulk: "election",
   ocPeriod: "election",

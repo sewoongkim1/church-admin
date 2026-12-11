@@ -3331,6 +3331,7 @@ Deno.serve(async (req) => {
       case "ocList":          return json(await consent.ocList(ctx, b));
       case "ocAdd":           return json(await consent.ocAdd(ctx, b));
       case "ocRemove":        return json(await consent.ocRemove(ctx, b));
+      case "ocRevoke":        return json(await consent.ocRevoke(ctx, b));
       case "ocPaper":         return json(await consent.ocPaper(ctx, b));
       case "ocPaperBulk":     return json(await consent.ocPaperBulk(ctx, b));
       case "ocPeriod":        return json(await consent.ocPeriod(ctx, b));

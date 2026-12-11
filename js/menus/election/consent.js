@@ -9,7 +9,7 @@ import { esc, toast, dialog, busy, errorText, kstTime } from "../../core/ui.js";
 import { pickDate, kstToday } from "../../core/picker.js";
 import { loadXlsx } from "../../core/xlsx.js";
 import { aTitle, lineSvg } from "../../core/icons.js";
-import { placeText, checkText, appText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
+import { placeText, checkText, appText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
 
 const TITLE = aTitle("doc", "헌금내역조회동의서");
 const ERR = {
@@ -17,6 +17,8 @@ const ERR = {
   "too-many": "한 번에 500줄까지예요 — 나눠서 붙여 넣어 주세요",
   "app-done": "앱으로 낸 줄은 종이로 받음을 바꿀 수 없어요",
   "need-confirm": "「지움」이라고 정확히 쳐야 해요",
+  "no-record": "이미 동의 기록이 없어요",
+  "paper-done": "종이로 받은 줄은 「종이 풀기」로 풀어 주세요",
   "not-found": "그 줄이 이미 없어요 — 목록을 다시 불러 올게요",
 };
 const msg = (r) => ERR[r && r.error] || errorText(r);
@@ -54,7 +56,7 @@ export async function render(el, { me, call }) {
       <p class="oc-line muted">낸 시각 ${r.at ? esc(kstTime(r.at)) : "—"}${r.phone ? ` · 입력 번호 ${esc(r.phone)}` : ""}</p>
       ${chk ? `<p class="oc-line${r.phoneCheck === "same" ? "" : " oc-warn"}">${esc(chk)}</p>` : ""}
       <p class="oc-line${r.hasApp ? " muted" : " oc-warn"}">${esc(appText(r.hasApp, r.appAccounts))}</p>
-      <div class="acts">${paperBtn}<button type="button" class="btn danger" data-act="remove" data-id="${r.id}">빼기</button></div>
+      <div class="acts">${paperBtn}${r.state === "app" ? `<button type="button" class="btn" data-act="revoke" data-id="${r.id}">동의 취소</button>` : ""}<button type="button" class="btn danger" data-act="remove" data-id="${r.id}">빼기</button></div>
     </li>`;
   };
 
@@ -188,6 +190,21 @@ export async function render(el, { me, call }) {
         const r = await call("ocPaper", { id, on });
         if (!r || !r.ok) { toast(msg(r)); if (r && (r.error === "app-done" || r.error === "not-found")) { await load(); draw(); } return; }
         toast(on ? "종이로 받음으로 표시했어요" : "종이로 받음을 풀었어요");
+        await load(); draw();
+      });
+      return;
+    }
+
+    if (act === "revoke") {
+      const id = Number(b.dataset.id);
+      const row = data.rows.find((x) => x.id === id);
+      if (!row) return;
+      const yes = await dialog({ title: "동의를 취소할까요?", text: revokeText(row), ok: "동의 취소", cancel: "그만두기" });
+      if (!yes || !el.isConnected) return;
+      await busy(el, async () => {
+        const r = await call("ocRevoke", { id });
+        if (!r || !r.ok) { toast(msg(r)); if (r && (r.error === "no-record" || r.error === "paper-done")) { await load(); draw(); } return; }
+        toast("동의를 취소했어요");
         await load(); draw();
       });
       return;

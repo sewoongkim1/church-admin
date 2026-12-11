@@ -378,7 +378,7 @@ test("featureUsage — 성경암송 중계(memProxy) case 에 있다 · 읽기�
 });
 
 test("헌금내역조회동의서 — 다섯은 선거관리위원회(election)와 총괄 · 기록 모두 지우기(ocWipe)는 총괄만(친구 2026-12-11)", () => {
-  const five = ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPaperBulk", "ocPeriod"];
+  const five = ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPaperBulk", "ocPeriod", "ocRevoke"];
   for (const a of five) assert.equal(ACTION_ROLES[a], "election", a);
   assert.equal(ACTION_ROLES.ocWipe, "super");
   const mk = (roles) => ({ status: "active", roles });
