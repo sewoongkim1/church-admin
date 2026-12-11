@@ -1,0 +1,62 @@
+// 📝 헌금내역조회동의서 — 화면의 순수 부분(글 · 셈 · 엑셀 줄 · 「총괄만 지우기」 판정) · 시험 tests/consent-logic.test.mjs
+//   (2026-12-11 · 설계 성경암송 docs/superpowers/specs/2026-12-11-offering-consent-design.md §6). DOM·네트워크 없음.
+import { kstTime } from "../../core/ui.js";
+
+export const WIPE_WORD = "지움";
+
+// 현황·엑셀의 상태 칸 이름은 「동의한 곳」(값 앱 · 종이 · 아직 — 설계 §3-3 · 친구 2026-12-11 · 앱 「동의 확인」 화면의 「동의한 곳 : 앱/종이」와 같은 말)
+export const PLACE_LABEL = "동의한 곳";
+export const stateText = (s) => (s === "app" ? "앱" : s === "paper" ? "종이" : "아직");
+export const placeText = (s) => `${PLACE_LABEL} : ${stateText(s)}`;
+
+// 교적 대조 — 앱으로 낸 줄만 뜻이 있다(교적 번호 자체는 서버가 안 준다 · 같음/다름/못 찾음 글자만)
+export function checkText(phoneCheck, state) {
+  if (state !== "app") return "";
+  if (phoneCheck === "same") return "교적 번호와 같음";
+  if (phoneCheck === "diff") return "교적 번호와 다름 — 전화로 확인";
+  if (phoneCheck === "none") return "교적에서 못 찾음";
+  return "";
+}
+
+export const appText = (hasApp) => (hasApp ? "앱 계정 있음" : "앱 계정 없음 — 종이로 챙겨 주세요");
+
+export const countText = (c) => (c ? `전체 ${c.all} · 앱 ${c.app} · 종이 ${c.paper} · 아직 ${c.none}` : "");
+
+export function periodText(period, today) {
+  if (!period) return "받는 기간을 아직 정하지 않았어요 — 정하기 전에는 앱에 아무에게도 안 보여요";
+  const range = `${period.open} ~ ${period.close}`;
+  if (today < period.open) return `${range} · 아직 시작 전이에요`;
+  if (today > period.close) return `${range} · 받는 기간이 끝났어요`;
+  return `${range} · 받는 중이에요`;
+}
+
+// 기록 모두 지우기 단추는 총괄(super)일 때만(서버 authz.ts ocWipe 도 super — 화면은 편의일 뿐 막는 것은 서버)
+export const canWipe = (roles) => Array.isArray(roles) && roles.includes("super");
+
+export function addResultText(r) {
+  const bad = Array.isArray(r && r.bad) ? r.bad.length : 0;
+  const added = (r && r.added) || 0, skipped = (r && r.skipped) || 0;
+  if (!added && !skipped && !bad) return "더할 줄이 없어요";
+  const parts = [added ? `${added}줄 더했어요` : "더한 줄이 없어요"];
+  if (skipped) parts.push(`${skipped}줄은 이미 있어서 건너뛰었어요`);
+  if (bad) parts.push(`틀린 줄 ${bad}개`);
+  return parts.join(" · ");
+}
+
+// 「빼기」 확인 글 — 동의 기록도 함께 지워진다는 것과 그 쓰임(성도님 앱에 「제출 취소」는 없다 — 동의를 거두시거나 번호를 고치실 때 이 길 · 친구 2026-12-11)
+export function removeText(r) {
+  const who = `${r.name} (${r.gu} ${r.mok})`;
+  if (r.state !== "app" && r.state !== "paper") return `${who} — 아직 낸 동의 기록은 없어요.`;
+  return `${who} — 이분의 동의 기록(${placeText(r.state)})도 함께 지워져요(동의를 거두시거나 번호를 고치실 때 이렇게 지운 뒤 다시 더해요). 되돌릴 수 없어요.`;
+}
+
+// 엑셀 — 지금 목록 그대로. 칸 머리글은 첫 줄 · 「낸 시각」은 KST 날짜와 시·분(kstTime — 2026.12.15 15:25)
+export function sheetRows(rows) {
+  const out = [["이름", "소속", PLACE_LABEL, "낸 시각", "입력 번호", "교적 대조", "앱 계정"]];
+  for (const r of rows || []) {
+    out.push([r.name, `${r.gu} ${r.mok}`, stateText(r.state), r.at ? kstTime(r.at) : "", r.phone || "", checkText(r.phoneCheck, r.state), r.hasApp ? "있음" : "없음"]);
+  }
+  return out;
+}
+
+export const fileName = (today) => `헌금내역조회동의_${today}.xlsx`;

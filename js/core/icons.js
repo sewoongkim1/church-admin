@@ -64,7 +64,7 @@ export const MENU_ICON = {
   "edu-courses": "book", "edu-enroll": "doc", "edu-attend": "checkc", "edu-cert": "cap", "edu-stats": "chart",
   "duty-boards": "gear", "duty-roster": "calendar", "duty-people": "users",
   "nf-card": "cards", "nf-board": "list", "nf-ceremony": "medal", "nf-stats": "chart", "nf-staff": "users",
-  members: "key", testers: "flask", audit: "clock", "life-reset": "lock",
+  "oc-consent": "doc", members: "key", testers: "flask", audit: "clock", "life-reset": "lock",
 };
 
 // 화면 머리 — [아이콘 칸] 제목(교인명부 화면 · 2026-10-17). extra 는 이미 esc 된 글(시험판 꼬리표 등)

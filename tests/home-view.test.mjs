@@ -25,8 +25,8 @@ test("메뉴마다 선 아이콘(core/icons.js MENU_ICON) · 줄 끝 › — 메
 });
 test("super 는 모든 묶음 · 빈 상태 두 글", () => {
   const h = homeHtml({ member, rolesInfo: [], roles: ["super"], menus: menusFor(["super"]) });
-  assert.equal((h.match(/class="home-grid"/g) || []).length, 9);
-  assert.equal((h.match(/class="home-group"/g) || []).length, 9);
+  assert.equal((h.match(/class="home-grid"/g) || []).length, 10);
+  assert.equal((h.match(/class="home-group"/g) || []).length, 10);
   assert.ok(homeHtml({ member, roles: ["x"], menus: [] }).includes("곧 열려요"));
   assert.ok(homeHtml({ member, roles: [], menus: [] }).includes("역할을 받아"));
 });

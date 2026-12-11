@@ -2780,3 +2780,27 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
   .aps-page{max-width:1000px}
   .aps-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+/* 📝 헌금내역조회동의서(2026-12-11) — 선거관리위원회 명단·현황. 폰 먼저(한 줄 카드) · PC 는 두 칸 격자 */
+.route-oc-consent .oc-dates{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.route-oc-consent .oc-date{flex:1 1 0;min-width:0;flex-direction:column;gap:0;padding:6px 10px;line-height:1.25}
+.route-oc-consent .oc-date small{font-size:12px;font-weight:700;color:var(--gray)}
+.route-oc-consent .oc-tilde{color:var(--gray)}
+.route-oc-consent .oc-help{margin:0 0 8px;font-size:14px;line-height:1.55}
+.route-oc-consent .oc-paste{display:block;width:100%;min-height:110px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;line-height:1.5;resize:vertical;box-sizing:border-box;margin-bottom:8px}
+.route-oc-consent .oc-result{margin:10px 0 0}
+.route-oc-consent .oc-bad{margin:8px 0 0;padding-left:20px;font-size:14px;color:var(--error)}
+.route-oc-consent .oc-tools{display:flex;gap:8px;margin-bottom:12px}
+.route-oc-consent .oc-tools .btn{flex:1 1 0;min-width:0}
+.route-oc-consent .oc-list{list-style:none;margin:0;padding:0}
+.route-oc-consent .oc-row{margin-bottom:var(--gap)}
+.route-oc-consent .oc-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-bottom:4px}
+.route-oc-consent .oc-line{margin:2px 0;font-size:14px;line-height:1.5}
+.route-oc-consent .oc-warn{color:var(--error);font-weight:700}
+.route-oc-consent .oc-row .acts{margin-top:8px}
+.route-oc-consent .oc-wipe{margin-top:22px;border-color:var(--danger-bd)}
+.dlg .oc-wipe-in{display:block;width:100%;min-height:var(--tap);padding:8px 10px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;box-sizing:border-box;margin-top:6px}
+@media (min-width:1024px){
+  .route-oc-consent{max-width:1000px}
+  .route-oc-consent .oc-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+  .route-oc-consent .oc-row{margin-bottom:0}
+}
