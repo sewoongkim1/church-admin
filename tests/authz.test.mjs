@@ -31,7 +31,7 @@ test("super 액션 × 사람 다섯 가지", () => {
   ];
   const superActions = Object.keys(ACTION_ROLES).filter((k) => ACTION_ROLES[k] === "super");
   assert.deepEqual(superActions.sort(), ["askEval", "auditList", "deleteSong", "importSongs", "lifeResetDo", "lifeResetList", "memberMerge", "memberMergePreview", "membersApprove", "membersList", "membersSetRoles", "membersSetStatus",
-    "ministryTesterFind", "ministryTesterSave", "ministryTesters", "peopleLinkSync", "sermonDelete", "visitCard", "visitPoints"]);
+    "ministryTesterFind", "ministryTesterSave", "ministryTesters", "ocWipe", "peopleLinkSync", "sermonDelete", "visitCard", "visitPoints"]);
   for (const a of superActions) for (const [m, want] of cases) assert.equal(canCall(a, m), want, a);
 });
 
@@ -67,7 +67,7 @@ test("ministry 액션 × 사람 여섯 가지 — 사역 담당·총괄은 통�
     "ministryCatalogSave", "ministryDelete", "ministryList", "ministryPaperCheck", "ministryPaperSave",
     "ministryPerson", "ministryPhoneClear", "ministrySetStatus", "ministryStats"]);
   for (const a of ministryActions) for (const [m, want] of cases) assert.equal(canCall(a, m), want, a);
-  assert.deepEqual(knownRoles(), ["bibleevent", "content", "directory", "duty", "dutylead", "education", "educourse", "members", "memorizeadmin", "ministry", "newfamily", "nfteam", "super", "teacher"]);
+  assert.deepEqual(knownRoles(), ["bibleevent", "content", "directory", "duty", "dutylead", "education", "educourse", "election", "members", "memorizeadmin", "ministry", "newfamily", "nfteam", "super", "teacher"]);
 });
 
 test("directory(교인명부) 액션 × 사람 — 교인명부 역할·총괄만 통과, 사역 담당은 막힘", () => {
@@ -375,4 +375,24 @@ test("featureUsage — 성경암송 중계(memProxy) case 에 있다 · 읽기�
     "읽기 액션 — MEM_WRITE 에 넣으면 탭을 열 때마다 「바꾼 기록」이 쌓인다");
   assert.match(srcBlock(idx, "const MEM_SLOW_MS: Record<string, number> = {", "};"), /\bfeatureUsage: 30000,/);
   assert.match(readSrc("./server.dev.test.mjs"), /^  featureUsage: \{\},/m);
+});
+
+test("헌금내역조회동의서 — 다섯은 선거관리위원회(election)와 총괄 · 기록 모두 지우기(ocWipe)는 총괄만(친구 2026-12-11)", () => {
+  const five = ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPeriod"];
+  for (const a of five) assert.equal(ACTION_ROLES[a], "election", a);
+  assert.equal(ACTION_ROLES.ocWipe, "super");
+  const mk = (roles) => ({ status: "active", roles });
+  for (const a of five) {
+    assert.equal(canCall(a, mk(["election"])), "ok", a);
+    assert.equal(canCall(a, mk(["super"])), "ok", a);
+    assert.equal(canCall(a, mk(["ministry", "directory", "education"])), "forbidden", a);
+    assert.equal(canCall(a, mk([])), "forbidden", a);
+    assert.equal(canCall(a, { status: "pending", roles: ["election"] }), "pending", a);
+    assert.equal(canCall(a, { status: "disabled", roles: ["election"] }), "disabled", a);
+    assert.equal(canCall(a, null), "not-registered", a);
+  }
+  // election 만 가진 분은 ocWipe 거절 · 총괄은 통과
+  assert.equal(canCall("ocWipe", mk(["election"])), "forbidden");
+  assert.equal(canCall("ocWipe", mk(["super"])), "ok");
+  assert.ok(knownRoles().includes("election"));
 });

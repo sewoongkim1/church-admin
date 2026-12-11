@@ -279,6 +279,15 @@ export const ACTION_ROLES: Record<string, string | string[] | null> = {
   dutyPeople: DUTY_BOTH,
   dutyPersonHistory: DUTY_BOTH,
   dutyPeopleExport: DUTY_BOTH,
+  // 헌금내역조회동의서(2026-12-11 · 설계 성경암송 docs/superpowers/specs/2026-12-11-offering-consent-design.md §6) — 역할 election(선거관리위원회 · SQL 020).
+  //   명단 읽기·더하기·빼기·종이 표시·받는 기간은 election. **기록 모두 지우기(ocWipe)는 총괄(super)만**(친구 2026-12-11).
+  //   표·SQL 함수는 성경암송 supabase/offering_consent.sql 의 것(여기서 칸·RLS 를 바꾸지 않는다). 응답에 user_id·교적 번호 없음 · 기록 oc.*(이름 없이 줄 id·수만).
+  ocList: "election",
+  ocAdd: "election",
+  ocRemove: "election",
+  ocPaper: "election",
+  ocPeriod: "election",
+  ocWipe: "super",
 };
 
 export type MemberStatus = "pending" | "active" | "disabled";
