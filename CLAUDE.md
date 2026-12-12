@@ -25,7 +25,7 @@
 | 사역신청 다섯 메뉴의 옛 동작(성경암송 관리 화면에서 옮겨 올 때의 원문) | `docs/port/ministry-catalog-legacy.md` · `ministry-paper-legacy.md` · `ministry-status-legacy.md` |
 | 성경암송 메뉴(통계 다섯 · 게시판 공지·답글·신고 · 📜 내 안에 거하는 말씀 · 💌 말씀카드 기간(`cardSeasons` · 저장 직전 다시 읽고 그 키만) · 알림 현황 · 시스템 상태 — 성경암송 api 중계) — 신고 까닭은 객체 · push_log 는 sent_at · 공개 스위치는 📜 에서만 | `docs/notes/memorize.md` |
 | 교육 — 강좌·신청 현황·출석부·수료·확정 알림 | `docs/notes/edu.md` |
-| 📝 헌금내역조회동의서(2026-12-11 운영 · 묶음 「선거」 · 역할 `election` · 상태 칸 「동의한 곳」 · 종이 일괄 등록 · 「동의 취소」(앱 기록만 · 명단 그대로) · 건너뛴 줄·명단에 없는 분은 모두 보인다 · 「기록 모두 지우기」는 총괄만 · 성도님 앱에 「제출 취소」 없음 — 거두기는 담당자 「동의 취소」) — 표는 성경암송 것 · 맞대기는 SQL `oc_key`(`oc_roster_find_many`) · 교적 번호는 응답에 안 싣는다 · 운영은 푸시 바로 뒤 함수 --prod | `docs/notes/consent.md` |
+| 📝 헌금내역조회동의서(2026-12-11 운영 · 묶음 「선거」 · 역할 `election` · **📋 앱에서 현황을 볼 분 2026-12-12**(`ocViewerAdd`·`ocViewerRemove` · 지우기에 함께) · 상태 칸 「동의한 곳」 · 종이 일괄 등록 · 「동의 취소」(앱 기록만 · 명단 그대로) · 건너뛴 줄·명단에 없는 분은 모두 보인다 · 「기록 모두 지우기」는 총괄만 · 성도님 앱에 「제출 취소」 없음 — 거두기는 담당자 「동의 취소」) — 표는 성경암송 것 · 맞대기는 SQL `oc_key`(`oc_roster_find_many`) · 교적 번호는 응답에 안 싣는다 · 운영은 푸시 바로 뒤 함수 --prod | `docs/notes/consent.md` |
 | 봉사 당번 — 당번 관리·명단·👥 봉사자·앱 알림·지난 날의 명단 | `docs/notes/duty.md` |
 | 봉사 당번 — 📅 달력·명단 화면의 자리·공휴일 표 | `docs/notes/duty-calendar.md` |
 | 새가족 — 카드·현황·등록식·통계·함께 쓰는 분 | `docs/notes/newfamily.md` |

@@ -10,6 +10,7 @@
 - ⚠️ 교적 번호는 응답에 싣지 않는다 — `oc_roster_list()` 의 `phone_check`(`same` 같음 · `diff` 다름 · `none` 교적에서 확인 못 함 — 교적에 없거나 번호가 없음 · `''`)만. 앱 계정은 `has_app`·`app_accounts`(수)만.
 - ⚠️ 받는 기간은 `app_config.offeringConsent` — 저장 직전 다시 읽고 이 키만. 「기간 저장」으로는 비울 수 없다(비우는 길은 「기록 모두 지우기」). 고르던 날짜는 다른 일 뒤에도 지킨다(`draftTouched`).
 - 성도님 앱에는 「제출 취소」가 없다 — 동의를 거두거나 번호를 고치는 길은 담당자의 **「동의 취소」**(앱으로 낸 기록만 지운다 · 명단 줄은 그대로 → 그분 앱에 다시 빈 동의서 · 친구 2026-12-11) 또는 「빼기」(명단 줄째 · 기록 cascade). 종이 표시는 「종이 풀기」. 삭제 요청은 「빼기」.
-- 감사 기록: `oc.add`(줄 수만) · `oc.remove` · `oc.revoke` · `oc.paper` · `oc.paperBulk`(수만) · `oc.period` · `oc.wipe` — 이름·번호는 남기지 않는다.
+- 📋 **앱에서 현황을 볼 분**(2026-12-12 · 성경암송 설계서 §11): `ocViewerAdd` · `ocViewerRemove`(election) · `ocList.viewers`(앱 계정 수 · 볼 분 함수를 못 부르면 `null`). 표 `offering_consent_viewers`(성경암송 `supabase/offering_consent_viewers.sql`). 볼 분은 성경암송 앱에서 명단의 이름·교구-목장·동의일·동의한 곳만 본다(번호·교적 대조·앱 계정은 이 화면에만). `ocWipe` 가 볼 분도 지운다.
+- 감사 기록: `oc.add`(줄 수만) · `oc.remove` · `oc.revoke` · `oc.paper` · `oc.paperBulk`(수만) · `oc.period` · `oc.viewerAdd` · `oc.viewerRemove` · `oc.wipe`(지운 수 · 볼 분 수) — 이름·번호는 남기지 않는다.
 - 개인정보 안내 `privacy.html` 6절·12절 — 담는 것·보이는 것을 바꾸면 그 절과 성경암송 쪽 세 자리를 함께(`tests/consent-privacy.test.mjs`).
 - 운영 배포 차례: 배포 가드 때문에 main 푸시가 함수보다 먼저다 — 푸시 **바로 뒤** `python tools/deploy-fn.py church-admin --prod`(Pages 보다 먼저 서게). 성경암송 SQL 이 운영에 먼저 있어야 한다.
