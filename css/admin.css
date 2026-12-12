@@ -2798,6 +2798,15 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
 .route-oc-consent .oc-warn{color:var(--error);font-weight:700}
 .route-oc-consent .oc-row .acts{margin-top:8px}
 .route-oc-consent .oc-wipe{margin-top:22px;border-color:var(--danger-bd)}
+/* 📋 앱에서 현황을 볼 분(2026-12-12) — 한 분 한 줄(이름 · 소속 · 앱 계정 / 빼기) · 더하기 칸 셋 */
+.route-oc-consent .oc-vlist{list-style:none;margin:0 0 10px;padding:0}
+.route-oc-consent .oc-vrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--light)}
+.route-oc-consent .oc-vrow>span{min-width:0;line-height:1.45}
+.route-oc-consent .oc-vrow small{display:block;font-size:13px}
+.route-oc-consent .oc-vrow .btn{flex:none}
+.route-oc-consent .oc-vadd{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
+.route-oc-consent .oc-vadd .btn{grid-column:1/-1}
+.route-oc-consent .oc-vin{min-width:0;min-height:var(--tap);padding:8px 10px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;box-sizing:border-box}
 .dlg .oc-wipe-in{display:block;width:100%;min-height:var(--tap);padding:8px 10px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:1rem;box-sizing:border-box;margin-top:6px}
 @media (min-width:1024px){
   .route-oc-consent{max-width:1000px}

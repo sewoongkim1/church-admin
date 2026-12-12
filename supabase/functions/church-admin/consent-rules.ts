@@ -58,3 +58,12 @@ export function periodOk(open: string, close: string): boolean {
   if (typeof open !== "string" || typeof close !== "string") return false;
   return realDate(open) && realDate(close) && open <= close;
 }
+
+/** 📋 앱에서 현황을 볼 분 한 분 — 세 칸(성명 · 교구 · 목장)이 모두 글자이고 앞뒤 빈칸을 뗀 뒤 1~OC_CELL_MAX 자. 아니면 null.
+ *  여기서 「교구」·「목장」을 떼거나 줄이지 않는다 — 맞대기는 SQL oc_key 한 곳(명단과 같은 트리거). */
+export function viewerCells(b: unknown): PasteRow | null {
+  const o = (b && typeof b === "object" ? b : {}) as Record<string, unknown>;
+  const cells = [o.name, o.gu, o.mok].map((v) => (typeof v === "string" ? v.trim() : ""));
+  if (cells.some((c) => !c || c.length > OC_CELL_MAX)) return null;
+  return { name: cells[0], gu: cells[1], mok: cells[2] };
+}

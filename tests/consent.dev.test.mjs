@@ -59,6 +59,7 @@ before(async () => {
 after(async () => {
   // 시험 줄 전부(ca-oc-…) — 이번 실행 것만 지우면 중간에 끊긴 앞선 실행이 남긴 줄이 개발 명단에 쌓인다(2026-12-11 두 줄이 남았다). 시험 이름 앞(ca-oc-)은 이 시험만 쓴다.
   await rest(`offering_consent_roster?name=like.ca-oc-*`, "DELETE", undefined, "return=minimal");   // 기록은 cascade
+  await rest(`offering_consent_viewers?name=like.ca-oc-*`, "DELETE", undefined, "return=minimal");  // 📋 볼 분(2026-12-12)
   if (oldPeriod === undefined) await rest("app_config?key=eq.offeringConsent", "DELETE", undefined, "return=minimal");
   else await rest("app_config?on_conflict=key", "POST", { key: "offeringConsent", value: oldPeriod }, "resolution=merge-duplicates,return=minimal");
   if (made.members.length) {
@@ -72,7 +73,7 @@ after(async () => {
 });
 
 test("문 — 역할 없는 분은 막히고 election 은 다섯을 본다 · ocWipe 는 election 도 403", async () => {
-  for (const a of ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPaperBulk", "ocPeriod", "ocWipe"]) {
+  for (const a of ["ocList", "ocAdd", "ocRemove", "ocPaper", "ocPaperBulk", "ocPeriod", "ocWipe", "ocViewerAdd", "ocViewerRemove"]) {
     const r = await call(who.none, a, {});
     assert.deepEqual([r.status, r.body.error], [403, "forbidden"], a);
   }
@@ -151,6 +152,20 @@ test("종이 일괄 등록 — 표시됨 · 앱으로 낸 줄은 그대로 · �
   assert.deepEqual([again.body.marked, again.body.already, again.body.appDone], [0, 1, 1]);
 });
 
+test("📋 앱에서 현황을 볼 분 — 더하기 → 목록(앱 계정 수) → 같은 분 viewer-listed → 빼기 · 빈 칸 bad-viewer", async () => {
+  const add = await call(who.election, "ocViewerAdd", { name: `${NAME}마`, gu: "믿음교구", mok: "099목장" });
+  assert.deepEqual([add.status, add.body], [200, { ok: true }], JSON.stringify(add.body).slice(0, 200));
+  const list = (await call(who.election, "ocList")).body;
+  const v = (list.viewers || []).find((x) => x.name === `${NAME}마`);
+  assert.ok(v, "볼 분 목록에 없다");
+  assert.equal(v.appAccounts, 0);                                                  // 시험 이름의 앱 계정은 없다
+  assert.equal((await call(who.election, "ocViewerAdd", { name: `${NAME}마`, gu: "믿음", mok: "99" })).body.error, "viewer-listed");   // oc_key 로 같은 분
+  assert.equal((await call(who.election, "ocViewerAdd", { name: `${NAME}마`, gu: "", mok: "99" })).body.error, "bad-viewer");
+  assert.deepEqual((await call(who.election, "ocViewerRemove", { id: v.id })).body, { ok: true });
+  assert.equal(((await call(who.election, "ocList")).body.viewers || []).some((x) => x.id === v.id), false);
+  assert.equal((await call(who.election, "ocViewerRemove", { id: 0 })).body.error, "bad-id");
+});
+
 test("받는 기간 — 틀리면 bad-period · 맞으면 목록에 · 다른 키는 그대로", async () => {
   assert.equal((await call(who.election, "ocPeriod", { open: "2026-12-31", close: "2026-12-14" })).body.error, "bad-period");
   assert.deepEqual((await call(who.election, "ocPeriod", { open: "2026-12-14", close: "2026-12-31" })).body, { ok: true });
@@ -164,6 +179,7 @@ test("바꾼 기록 — 이번 시험 담당자의 oc.* 이 남고 이름·번�
   assert.ok(rows.some((r) => r.action === "oc.add"));
   assert.ok(rows.some((r) => r.action === "oc.paper"));
   assert.ok(rows.some((r) => r.action === "oc.period"));
+  assert.ok(rows.some((r) => r.action === "oc.viewerAdd") && rows.some((r) => r.action === "oc.viewerRemove"));
   assert.ok(!JSON.stringify(rows).includes(NAME), "기록에 이름이 들어갔다");
   assert.ok(!/010-/.test(JSON.stringify(rows)));
 });

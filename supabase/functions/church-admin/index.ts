@@ -3336,6 +3336,8 @@ Deno.serve(async (req) => {
       case "ocPaperBulk":     return json(await consent.ocPaperBulk(ctx, b));
       case "ocPeriod":        return json(await consent.ocPeriod(ctx, b));
       case "ocWipe":          return json(await consent.ocWipe(ctx, b));
+      case "ocViewerAdd":     return json(await consent.ocViewerAdd(ctx, b));
+      case "ocViewerRemove":  return json(await consent.ocViewerRemove(ctx, b));
       // 봉사 당번(1단계 · 2026-10-06 · duty-db.ts) — 맡은 당번 확인은 그쪽(mayTouch · 줄 번호 → 당번)
       case "dutyBoardList":       return json(await duty.dutyBoardList(ctx));
       case "dutyBoardSave":       return json(await duty.dutyBoardSave(ctx, b));

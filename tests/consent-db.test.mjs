@@ -10,7 +10,8 @@ import { makeConsent } from "../supabase/functions/church-admin/consent-db.ts";
 //   records upsert 는 { ignoreDuplicates: true } 면 ON CONFLICT DO NOTHING · t.beforeWrite 는 읽은 뒤·쓰기 전에 끼어드는 일(경합 시험).
 function fakeDb(seed = {}) {
   const t = { roster: [...(seed.roster || [])], records: [...(seed.records || [])], cfg: { ...(seed.cfg || {}) }, nextId: 100,
-    rpcRows: seed.rpcRows || [], rpcCalls: [], beforeWrite: null };
+    rpcRows: seed.rpcRows || [], rpcCalls: [], beforeWrite: null,
+    viewers: [...(seed.viewers || [])], viewerRows: seed.viewerRows, viewerErr: !!seed.viewerErr };   // 📋 볼 분 표(2026-12-12) — viewerRows 가 없으면 viewers 로 oc_viewer_list 를 만든다
   const keyOf = (r) => `${r.name}|${r.gu}|${r.mok}`;
   const chain = (table) => {
     const st = { filters: [], op: null, payload: null, opts: null };
@@ -45,6 +46,15 @@ function fakeDb(seed = {}) {
         }
         if (st.op === "delete") { t.records = t.records.filter((x) => !match(x)); return { error: null }; }
       }
+      if (table === "offering_consent_viewers") {
+        const match = (x) => st.filters.every(([c, v, k]) => (k === "gte" ? x[c] >= v : x[c] === v));
+        if (st.op === "insert") {
+          if (t.viewers.some((x) => keyOf(x) === keyOf(st.payload))) return { error: { code: "23505", message: "dup" } };
+          t.viewers.push({ id: t.nextId++, ...st.payload });
+          return { error: null };
+        }
+        if (st.op === "delete") { const gone = t.viewers.filter(match); t.viewers = t.viewers.filter((x) => !match(x)); return { error: null, count: gone.length }; }
+      }
       if (table === "app_config") {
         const key = (st.filters.find(([c]) => c === "key") || [])[1];
         if (st.op === "select") return { data: key in t.cfg ? { value: t.cfg[key] } : null, error: null };
@@ -76,6 +86,11 @@ function fakeDb(seed = {}) {
         if (name === "oc_roster_find_many") {     // 한 곳(SQL oc_key)이 맞댄다 — 가짜는 이름·교구·목장이 글자 그대로 같은 줄을 찾는다
           const out = (args.p_rows || []).map((r, i) => ({ i, id: (t.roster.find((x) => keyOf(x) === keyOf(r)) || {}).id ?? null }));
           return Promise.resolve({ data: out, error: null }).then(res, rej);
+        }
+        if (name === "oc_viewer_list") {
+          if (t.viewerErr) return Promise.resolve({ data: null, error: { message: "no fn" } }).then(res, rej);
+          const rows = t.viewerRows || t.viewers.map((v) => ({ id: v.id, name: v.name, gu: v.gu, mok: v.mok, app_accounts: v.app_accounts ?? 1 }));
+          return Promise.resolve({ data: rows, error: null }).then(res, rej);
         }
         if (name !== "oc_roster_list") return Promise.resolve({ data: null, error: { message: "no rpc" } }).then(res, rej);
         const [a, b] = call.range || [0, Infinity];
@@ -176,7 +191,7 @@ test("ocList — 명단이 1000줄을 넘어도 모두 받는다(PostgREST max_r
   assert.equal(r.rows.length, 2345);
   assert.deepEqual(r.counts, { all: 2345, app: 0, paper: 5, none: 2340 });
   assert.equal(r.rows.at(-1).id, 2345);
-  assert.deepEqual(db.t.rpcCalls.map((x) => [x.name, x.order, x.range]), [
+  assert.deepEqual(db.t.rpcCalls.filter((x) => x.name === "oc_roster_list").map((x) => [x.name, x.order, x.range]), [   // 볼 분 목록(oc_viewer_list) 부름은 빼고 센다
     ["oc_roster_list", "id", [0, 999]], ["oc_roster_list", "id", [1000, 1999]],
     ["oc_roster_list", "id", [2000, 2999]], ["oc_roster_list", "id", [2345, 3344]],
   ]);
@@ -258,19 +273,21 @@ test("ocPeriod — 틀린 날짜는 bad-period · 저장은 offeringConsent 키�
 
 test("ocWipe — 「지움」이 아니면 need-confirm(아무것도 안 지운다) · 맞으면 명단·기간 모두", async () => {
   const db = fakeDb({ roster: [{ id: 1, name: "홍길동", gu: "믿음", mok: "99" }, { id: 2, name: "김시험", gu: "믿음", mok: "98" }],
-    records: [{ roster_id: 1, via: "paper" }], cfg: { offeringConsent: { open: "2026-12-14", close: "2026-12-31" }, other: 1 } });
+    records: [{ roster_id: 1, via: "paper" }], cfg: { offeringConsent: { open: "2026-12-14", close: "2026-12-31" }, other: 1 },
+    viewers: [{ id: 7, name: "이예시", gu: "믿음", mok: "97" }] });
   const c = makeConsent(db, audit, deps);
   for (const bad of ["", "지워", " 지움 ", undefined, "지움지움"]) {
     const r = await c.ocWipe({ roles: ["super"], member: { id: "m" } }, { confirm: bad });
     assert.deepEqual([r.ok, r.error], [false, "need-confirm"], String(bad));
   }
-  assert.equal(db.t.roster.length, 2);
+  assert.equal(db.t.roster.length, 2); assert.equal(db.t.viewers.length, 1);
   const r = await c.ocWipe({ roles: ["super"], member: { id: "m" } }, { confirm: "지움" });
   assert.deepEqual([r.ok, r.removed], [true, 2]);
   assert.equal(db.t.roster.length, 0); assert.equal(db.t.records.length, 0);
+  assert.equal(db.t.viewers.length, 0, "📋 앱에서 현황을 볼 분도 함께 지운다(2026-12-12)");
   assert.equal("offeringConsent" in db.t.cfg, false);
   assert.equal(db.t.cfg.other, 1);
-  assert.deepEqual(logs.at(-1), { action: "oc.wipe", target: "", detail: { removed: 2 } });
+  assert.deepEqual(logs.at(-1), { action: "oc.wipe", target: "", detail: { removed: 2, viewers: 1 } });
 });
 
 // ---- 종이 일괄 등록(ocPaperBulk) ----
@@ -316,4 +333,37 @@ test("ocPaperBulk — 501줄은 too-many · 글이 비면 0 · 기록도 안 남
   assert.deepEqual([e.ok, e.marked, e.already, e.appDone, e.notListed, e.bad], [true, 0, 0, 0, [], []]);
   assert.equal(logs.length, n);
   assert.equal(db.t.records.length, 0);
+});
+
+// ---- 📋 앱에서 현황을 볼 분(2026-12-12 친구 「조회할 수 있는 대상자는 어드민에」) ----
+test("ocList — viewers(볼 분 · 앱 계정 수) · 볼 분 함수를 못 부르면 viewers 는 null(현황은 그대로)", async () => {
+  const db = fakeDb({ viewers: [{ id: 5, name: "이예시", gu: "믿음", mok: "97", app_accounts: 1 }, { id: 6, name: "박표본", gu: "소망", mok: "3", app_accounts: 0 }] });
+  const r = await makeConsent(db, audit, deps).ocList(ctx, {});
+  assert.deepEqual(r.viewers, [{ id: 5, name: "이예시", gu: "믿음", mok: "97", appAccounts: 1 }, { id: 6, name: "박표본", gu: "소망", mok: "3", appAccounts: 0 }]);
+  const r2 = await makeConsent(fakeDb({ viewerErr: true }), audit, deps).ocList(ctx, {});
+  assert.equal(r2.ok, true); assert.equal(r2.viewers, null);
+});
+
+test("ocViewerAdd — 세 칸(앞뒤 빈칸 뗌) · 같은 분은 viewer-listed · 빈 칸·긴 칸은 bad-viewer · 기록에 이름 없음", async () => {
+  const db = fakeDb();
+  const c = makeConsent(db, audit, deps);
+  assert.deepEqual(await c.ocViewerAdd(ctx, { name: " 이예시 ", gu: "믿음", mok: "97" }), { ok: true });
+  assert.deepEqual(db.t.viewers.map((v) => [v.name, v.gu, v.mok]), [["이예시", "믿음", "97"]]);
+  assert.deepEqual(logs.at(-1), { action: "oc.viewerAdd", target: "", detail: {} });
+  assert.deepEqual(await c.ocViewerAdd(ctx, { name: "이예시", gu: "믿음", mok: "97" }), { ok: false, error: "viewer-listed" });
+  for (const bad of [{ name: "", gu: "믿음", mok: "97" }, { name: "가", gu: " ", mok: "97" }, { name: "가", gu: "믿음" }, { name: "가".repeat(31), gu: "믿음", mok: "1" }, { name: 3, gu: "믿음", mok: "1" }, null]) {
+    assert.deepEqual(await c.ocViewerAdd(ctx, bad), { ok: false, error: "bad-viewer" }, JSON.stringify(bad));
+  }
+  assert.equal(db.t.viewers.length, 1);
+  assert.ok(!JSON.stringify(logs).includes("이예시"), "기록(audit)에 이름을 싣지 않는다");
+});
+
+test("ocViewerRemove — 그 줄만 · 틀린 id 는 bad-id · 기록은 줄 번호만", async () => {
+  const db = fakeDb({ viewers: [{ id: 5, name: "이예시", gu: "믿음", mok: "97" }, { id: 6, name: "박표본", gu: "소망", mok: "3" }] });
+  const c = makeConsent(db, audit, deps);
+  assert.deepEqual(await c.ocViewerRemove(ctx, { id: 5 }), { ok: true });
+  assert.deepEqual(db.t.viewers.map((v) => v.id), [6]);
+  assert.deepEqual(logs.at(-1), { action: "oc.viewerRemove", target: "5", detail: {} });
+  for (const bad of [0, -1, "x", null, 1.5]) assert.deepEqual(await c.ocViewerRemove(ctx, { id: bad }), { ok: false, error: "bad-id" }, String(bad));
+  assert.equal(db.t.roster.length, 0, "명단은 건드리지 않는다");
 });

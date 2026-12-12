@@ -1,4 +1,6 @@
 // 헌금내역조회동의서(2026-12-11 · 설계 성경암송 docs/superpowers/specs/2026-12-11-offering-consent-design.md §6) — 명단·현황 액션 여섯.
+//   📋 앱에서 현황을 볼 분(2026-12-12 · 설계서 §11) — ocViewerAdd · ocViewerRemove(election) · ocList 의 viewers. 표 offering_consent_viewers(성경암송 supabase/offering_consent_viewers.sql).
+//      볼 분은 성경암송 앱에서 명단의 이름 · 교구-목장 · 동의일 · 동의한 곳만 본다(전화번호 · 교적 대조는 이 화면에만). 열쇠는 명단과 같은 트리거(oc_key).
 //   규칙(붙여넣기 나누기·기간 검사)은 consent-rules.ts(순수). index.ts 의 switch 가 makeConsent(...) 의 함수를 부른다.
 // ⚠️ 표·SQL 함수는 성경암송 supabase/offering_consent.sql 의 것 — 여기서 칸·제약·RLS 를 바꾸지 않는다(서비스 키로 읽고 쓴다).
 //    명단에 넣을 때 name·gu·mok 만 준다 — key 는 DB 트리거(oc_roster_set_key)가 oc_key 로 채운다(여기서 줄이지 않는다 · 같은 key 는 23505 → 건너뜀).
@@ -9,7 +11,7 @@
 // ⚠️ oc_roster_list() 는 deps.allRows(index.ts — 1000줄씩 .range 로 끝까지 · id 차례)로 받는다. PostgREST 는 max_rows(1000)를 넘는 줄을
 //    오류 없이 잘라 버린다(.limit 을 크게 줘도 못 막는다) — 명단이 1000명을 넘으면 셈·엑셀에서 사람이 조용히 빠진다.
 // ⚠️ ocPaper 는 앱으로 낸 기록을 덮어쓰지 않는다 — 넣기는 ON CONFLICT DO NOTHING(ignoreDuplicates) 뒤 다시 읽어 앱이면 app-done · 풀기는 via='paper' 줄만 지운다.
-import { OC_MAX_ADD, parsePaste, periodOk } from "./consent-rules.ts";
+import { OC_MAX_ADD, parsePaste, periodOk, viewerCells } from "./consent-rules.ts";
 
 type Db = any;
 type Audit = (ctx: any, action: string, target: string, detail?: Record<string, unknown>) => Promise<void>;
@@ -53,7 +55,32 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     }));
     const counts = { all: rows.length, app: 0, paper: 0, none: 0 };
     for (const r of rows) counts[r.state as "app" | "paper" | "none"]++;
-    return { ok: true, period: periodOf(await readPeriodRaw()), rows, counts };
+    return { ok: true, period: periodOf(await readPeriodRaw()), rows, counts, viewers: await readViewers() };
+  }
+
+  // 📋 볼 분 — 몇 분뿐이라 쪽 넘기기 없이. 볼 분 함수를 못 부르면(SQL 을 아직 안 넣음 등) null — 화면은 「불러오지 못했어요」 · 현황은 그대로
+  async function readViewers(): Promise<{ id: number; name: string; gu: string; mok: string; appAccounts: number }[] | null> {
+    const { data, error } = await db.rpc("oc_viewer_list");
+    if (error) return null;
+    return (data ?? []).map((v: any) => ({ id: v.id, name: v.name, gu: v.gu, mok: v.mok, appAccounts: Number(v.app_accounts ?? 0) || 0 }));
+  }
+
+  // ---------- 📋 앱에서 현황을 볼 분 더하기 · 빼기 — 기록(audit)에 이름을 싣지 않는다 ----------
+  async function ocViewerAdd(ctx: any, b: any) {
+    const v = viewerCells(b);
+    if (!v) return { ok: false, error: "bad-viewer" };
+    const { error } = await db.from("offering_consent_viewers").insert(v);   // key 는 DB 트리거(oc_key) — 같은 분은 23505
+    if (error) { if (error.code === "23505") return { ok: false, error: "viewer-listed" }; throw error; }
+    await audit(ctx, "oc.viewerAdd", "", {});
+    return { ok: true };
+  }
+  async function ocViewerRemove(ctx: any, b: any) {
+    const id = idOf(b?.id);
+    if (!id) return BAD_ID;
+    const { error } = await db.from("offering_consent_viewers").delete().eq("id", id);
+    if (error) throw error;
+    await audit(ctx, "oc.viewerRemove", String(id), {});
+    return { ok: true };
   }
 
   // ---------- 명단에 더하기 ----------
@@ -203,12 +230,14 @@ export function makeConsent(db: Db, audit: Audit, deps: { allRows: (build: () =>
     if (b?.confirm !== WIPE_WORD) return { ok: false, error: "need-confirm" };
     const { error, count } = await db.from("offering_consent_roster").delete({ count: "exact" }).gte("id", 0);
     if (error) throw error;
+    const { error: e3, count: vCount } = await db.from("offering_consent_viewers").delete({ count: "exact" }).gte("id", 0);   // 📋 볼 분도 — 선거가 끝나면 앱에서 현황이 사라진다
+    if (e3) throw e3;
     const { error: e2 } = await db.from("app_config").delete().eq("key", CFG_KEY);
     if (e2) throw e2;
     const removed = count ?? 0;
-    await audit(ctx, "oc.wipe", "", { removed });
+    await audit(ctx, "oc.wipe", "", { removed, viewers: vCount ?? 0 });
     return { ok: true, removed };
   }
 
-  return { ocList, ocAdd, ocRemove, ocRevoke, ocPaper, ocPaperBulk, ocPeriod, ocWipe };
+  return { ocList, ocAdd, ocRemove, ocRevoke, ocPaper, ocPaperBulk, ocPeriod, ocWipe, ocViewerAdd, ocViewerRemove };
 }

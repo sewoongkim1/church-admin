@@ -290,6 +290,8 @@ export const ACTION_ROLES: Record<string, string | string[] | null> = {
   ocPaperBulk: "election",
   ocPeriod: "election",
   ocWipe: "super",
+  ocViewerAdd: "election",      // 📋 앱에서 현황을 볼 분 더하기 · 빼기(2026-12-12)
+  ocViewerRemove: "election",
 };
 
 export type MemberStatus = "pending" | "active" | "disabled";

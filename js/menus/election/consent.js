@@ -5,11 +5,12 @@
 //    이벤트는 route() 가 만든 이 화면의 el 에만. 교적 번호는 서버가 안 준다(같음/다름/못 찾음 글자뿐).
 // ⚠️ 성도님 앱에 「제출 취소」는 없다(친구 2026-12-11) — 동의를 거두시거나 전화번호를 고치실 때는 여기서 「빼기」(기록도 함께 지워짐) 뒤
 //    다시 더해 새로 내시게 한다. 확인 창 글(removeText)이 그 쓰임을 알린다. 상태 칸 이름은 「동의한 곳」(앱 · 종이 · 아직).
+// 📋 앱에서 현황을 볼 분(2026-12-12) — 받는 기간 카드 아래. ocViewerAdd · ocViewerRemove(election) · 목록은 ocList 의 viewers(null 이면 못 불러옴).
 import { esc, toast, dialog, busy, errorText, kstTime } from "../../core/ui.js";
 import { pickDate, kstToday } from "../../core/picker.js";
 import { loadXlsx } from "../../core/xlsx.js";
 import { aTitle, lineSvg } from "../../core/icons.js";
-import { placeText, checkText, appText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD } from "./consent-logic.js";
+import { placeText, checkText, appText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD, VIEWER_HELP, viewerAppText, viewerRemoveText, WIPE_WHAT } from "./consent-logic.js";
 
 const TITLE = aTitle("doc", "헌금내역조회동의서");
 const ERR = {
@@ -20,6 +21,8 @@ const ERR = {
   "no-record": "이미 동의 기록이 없어요",
   "paper-done": "종이로 받은 줄은 「종이 풀기」로 풀어 주세요",
   "not-found": "그 줄이 이미 없어요 — 목록을 다시 불러 올게요",
+  "viewer-listed": "이미 볼 분에 있어요",
+  "bad-viewer": "성명 · 교구 · 목장을 모두 넣어 주세요(칸마다 30자까지)",
 };
 const msg = (r) => ERR[r && r.error] || errorText(r);
 
@@ -33,6 +36,7 @@ export async function render(el, { me, call }) {
   let addMsg = "";               // 마지막 더하기 결과
   let addBad = [], addSkipped = [];               // 마지막 더하기의 틀린 줄
   let exporting = false, picking = false;
+  let vIn = { name: "", gu: "", mok: "" };   // 📋 볼 분 더하기 칸(다시 그려도 남긴다)
   const wipeOk = canWipe(me && me.roles);
 
   const load = async () => {
@@ -60,6 +64,21 @@ export async function render(el, { me, call }) {
     </li>`;
   };
 
+  // 📋 앱에서 현황을 볼 분 카드
+  const viewersHtml = () => {
+    const vs = data.viewers;
+    const list = vs == null ? `<p class="empty">볼 분 목록을 불러오지 못했어요 — 「다시 불러오기」를 눌러 주세요</p>`
+      : vs.length ? `<ul class="oc-vlist">${vs.map((v) => `<li class="oc-vrow"><span><b>${esc(v.name)}</b> <span class="muted">${esc(v.gu)} ${esc(v.mok)}</span>
+          <small class="${v.appAccounts ? "muted" : "oc-warn"}">${esc(viewerAppText(v.appAccounts))}</small></span>
+          <button type="button" class="btn danger" data-act="viewer-remove" data-id="${v.id}">빼기</button></li>`).join("")}</ul>`
+      : `<p class="empty">아직 없어요</p>`;
+    const inp = (k, ph) => `<input type="text" class="oc-vin" data-k="${k}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" maxlength="30" value="${esc(vIn[k])}">`;
+    return `<div class="card oc-viewers"><h3 class="sec-title">앱에서 현황을 볼 분</h3>
+      <p class="muted oc-help">${esc(VIEWER_HELP)}</p>${list}
+      <div class="oc-vadd">${inp("name", "성명")}${inp("gu", "교구")}${inp("mok", "목장")}
+        <button type="button" class="btn primary" data-act="viewer-add">더하기</button></div></div>`;
+  };
+
   const draw = () => {
     if (!data) { el.innerHTML = TITLE + `<p class="empty">불러오지 못했어요</p><div class="acts"><button type="button" class="btn" data-act="reload">다시 불러오기</button></div>`; return; }
     const today = kstToday();
@@ -70,6 +89,7 @@ export async function render(el, { me, call }) {
         <p class="be-note">${esc(periodText(data.period, today))}</p>
         <div class="oc-dates">${dateBtn("open", "시작일", draft.open)}<span class="oc-tilde" aria-hidden="true">~</span>${dateBtn("close", "마감일", draft.close)}</div>
         <div class="acts"><button type="button" class="btn primary" data-act="save-period"${canSave ? "" : " disabled"}>기간 저장</button></div></div>` +
+      viewersHtml() +
       `<div class="card oc-add"><h3 class="sec-title">명단에 더하기</h3>
         <p class="muted oc-help">엑셀에서 <b>성명 · 교구 · 목장</b> 세 칸을 복사해 붙여 넣으세요(칸 사이는 탭 · 머리글 줄과 빈 줄은 저절로 건너뛰어요 · 한 번에 500줄까지). 이름·교구·목장이 같은 줄은 건너뛰어요.</p>
         <textarea class="oc-paste" rows="5" placeholder="홍길동&#9;믿음교구&#9;99목장" aria-label="붙여 넣기">${esc(pasteText)}</textarea>
@@ -88,7 +108,7 @@ export async function render(el, { me, call }) {
           <button type="button" class="btn" data-act="export"${data.rows.length ? "" : " disabled"}>${lineSvg("download", "btn-i")}엑셀로 받기</button></div>` +
       (data.rows.length ? `<ul class="oc-list">${data.rows.map(rowHtml).join("")}</ul>${multiNote(data.rows) ? `<p class="muted oc-help">${esc(multiNote(data.rows))}</p>` : ""}` : `<p class="empty">명단이 비어 있어요 — 위에서 성명·교구·목장을 붙여 넣어 더해 주세요</p>`) +
       (wipeOk ? `<div class="card oc-wipe"><h3 class="sec-title">선거가 끝난 뒤</h3>
-        <p class="muted">명단 · 동의 기록 · 받는 기간을 모두 지워요. 되돌릴 수 없어요 — 먼저 엑셀로 받아 두세요.</p>
+        <p class="muted">${esc(WIPE_WHAT)}을 모두 지워요. 되돌릴 수 없어요 — 먼저 엑셀로 받아 두세요.</p>
         <div class="acts"><button type="button" class="btn danger" data-act="wipe">기록 모두 지우기</button></div></div>` : "");
   };
 
@@ -101,6 +121,7 @@ export async function render(el, { me, call }) {
     const c = e.target.classList;
     if (!c) return;
     if (c.contains("oc-paste")) pasteText = e.target.value;
+    if (c.contains("oc-vin") && e.target.dataset.k in vIn) vIn[e.target.dataset.k] = e.target.value;
     if (c.contains("oc-bulk-paste")) {
       bulkText = e.target.value;
       const btn = el.querySelector('button[data-act="bulk"]');          // 다시 그리지 않고 단추만 켠다(글상자 커서 유지)
@@ -140,6 +161,34 @@ export async function render(el, { me, call }) {
       pasteText = (el.querySelector(".oc-paste") || {}).value ?? pasteText;
       bulkText = (el.querySelector(".oc-bulk-paste") || {}).value ?? bulkText;
       draw();
+      return;
+    }
+
+    if (act === "viewer-add") {
+      const v = { name: vIn.name.trim(), gu: vIn.gu.trim(), mok: vIn.mok.trim() };
+      if (!v.name || !v.gu || !v.mok) { toast(ERR["bad-viewer"]); return; }
+      await busy(el, async () => {
+        const r = await call("ocViewerAdd", v);
+        if (!r || !r.ok) { toast(msg(r)); return; }
+        toast("볼 분을 더했어요");
+        vIn = { name: "", gu: "", mok: "" };
+        await load(); draw();
+      });
+      return;
+    }
+
+    if (act === "viewer-remove") {
+      const id = Number(b.dataset.id);
+      const v = (data.viewers || []).find((x) => x.id === id);
+      if (!v) return;
+      const yes = await dialog({ title: "볼 분에서 뺄까요?", text: viewerRemoveText(v), ok: "빼기", cancel: "그만두기", danger: true });
+      if (!yes || !el.isConnected) return;
+      await busy(el, async () => {
+        const r = await call("ocViewerRemove", { id });
+        if (!r || !r.ok) { toast(msg(r)); return; }
+        toast("볼 분에서 뺐어요");
+        await load(); draw();
+      });
       return;
     }
 
@@ -231,7 +280,7 @@ export async function render(el, { me, call }) {
       if (!wipeOk) return;
       let typed = "";
       const p = dialog({ title: "기록을 모두 지울까요?",
-        html: `<p>명단 ${data.rows.length}명 · 동의 기록(앱 ${data.counts.app} · 종이 ${data.counts.paper}) · 받는 기간을 <b>모두</b> 지워요. 되돌릴 수 없어요.</p>` +
+        html: `<p>명단 ${data.rows.length}명 · 동의 기록(앱 ${data.counts.app} · 종이 ${data.counts.paper}) · 받는 기간 · 앱에서 현황을 볼 분 ${(data.viewers || []).length}명을 <b>모두</b> 지워요. 되돌릴 수 없어요.</p>` +
           `<p>계속하려면 아래 칸에 <b>${WIPE_WORD}</b> 라고 쳐 주세요.</p><input type="text" class="oc-wipe-in" autocomplete="off" aria-label="확인 글">`,
         ok: "모두 지우기", cancel: "그만두기", danger: true });
       const inp = document.querySelector(".oc-wipe-in");      // dialog 는 곧바로 화면에 붙는다 — 닫히기 전에 칸을 잡는다
@@ -243,7 +292,7 @@ export async function render(el, { me, call }) {
         const r = await call("ocWipe", { confirm: typed });
         if (!r || !r.ok) { toast(msg(r)); return; }
         toast(`${r.removed}명의 명단과 기록을 모두 지웠어요`);
-        pasteText = ""; addMsg = ""; addBad = []; addSkipped = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = []; bulkMissing = [];
+        pasteText = ""; addMsg = ""; addBad = []; addSkipped = []; draft = { open: "", close: "" }; draftTouched = false; bulkText = ""; bulkMsg = ""; bulkBad = []; bulkMissing = []; vIn = { name: "", gu: "", mok: "" };
         await load(); draw();
       });
     }

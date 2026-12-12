@@ -3,7 +3,7 @@
 // 이름·소속은 꾸민 값만(홍길동 · 김시험 · 이예시 · 믿음 99) — 공개 저장소다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PLACE_LABEL, stateText, placeText, checkText, appText, appCellText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD }
+import { PLACE_LABEL, stateText, placeText, checkText, appText, appCellText, multiNote, skipLine, SKIP_HELP, countText, periodText, canWipe, addResultText, removeText, revokeText, sheetRows, fileName, paperBulkText, WIPE_WORD, VIEWER_HELP, viewerAppText, viewerRemoveText, WIPE_WHAT }
   from "../js/menus/election/consent-logic.js";
 
 test("동의한 곳 — 칸 이름 「동의한 곳」 · 값 앱 · 종이 · 아직(설계 §3-3 · 친구 2026-12-11)", () => {
@@ -110,4 +110,15 @@ test("종이 일괄 등록 결과 글", () => {
 test("revokeText — 동의 취소 확인 글(명단에는 남고 다시 내실 수 있다 · 번호를 고칠 때도)", () => {
   assert.equal(revokeText({ name: "홍길동", gu: "믿음", mok: "99", state: "app" }),
     "홍길동 (믿음 99) — 앱으로 낸 동의를 취소해요. 명단에는 그대로 남아, 이분 앱에 다시 빈 동의서가 보이고 다시 내실 수 있어요(전화번호를 고치실 때도 이렇게 해요). 되돌릴 수 없어요.");
+});
+
+test("📋 앱에서 현황을 볼 분(2026-12-12) — 안내 · 앱 계정 글 · 빼기 확인 글 · 지우기 글에 볼 분도", () => {
+  for (const w of ["「📋 헌금내역조회동의서 현황」", "교회 생활 확인 번호", "이름", "교구-목장", "동의일", "동의한 곳", "전화번호", "보이지 않아요", "기록 모두 지우기"]) {
+    assert.ok(VIEWER_HELP.includes(w), "안내에 「" + w + "」가 없다");
+  }
+  assert.equal(viewerAppText(1), "앱 계정 있음");
+  assert.equal(viewerAppText(2), "앱 계정 있음 · 계정 2");
+  assert.ok(viewerAppText(0).startsWith("앱 계정 없음") && viewerAppText(0).includes("볼 수 없어요"), "계정이 없으면 앱에서 못 본다는 것을 알린다");
+  assert.equal(viewerRemoveText({ name: "이예시", gu: "믿음", mok: "97" }), "이예시 (믿음 97) — 이분 앱에서 「📋 헌금내역조회동의서 현황」 단추가 사라져요. 명단과 동의 기록은 그대로예요.");
+  assert.equal(WIPE_WHAT, "명단 · 동의 기록 · 받는 기간 · 앱에서 현황을 볼 분");
 });
