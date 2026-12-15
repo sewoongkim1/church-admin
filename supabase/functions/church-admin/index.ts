@@ -76,6 +76,8 @@ import { buildApplyStats, peopleReqError, pickApplyPeople, type ApplyInput } fro
 import { findAppUserOfPerson, makeEdu } from "./edu-db.ts";
 import { makeDuty } from "./duty-db.ts";
 import { makeConsent } from "./consent-db.ts";
+import { makeSms } from "./sms-db.ts";
+import { sendMany } from "./sms-solapi.ts";
 import { makeNf } from "./nf-db.ts";
 import { dutyNotifyOut } from "./duty-rules.ts";
 import { rosterIdent, rosterIdentity } from "./edu-rules.ts";
@@ -95,7 +97,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@0.131.0";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-region",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -2802,6 +2804,8 @@ const nf = makeNf(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b, 
 // 헌금내역조회동의서(2026-12-11 · consent-db.ts) — 명단·현황. 표·함수는 성경암송 supabase/offering_consent.sql 의 것.
 //   allRows = 1000줄 쪽 넘기기(명단이 PostgREST max_rows 에서 조용히 잘리지 않게 — nf 와 같은 꼴)
 const consent = makeConsent(db, audit, { allRows });
+// 문자 보내기(2026-12-15) — 시크릿 SOLAPI_KEY·SOLAPI_SECRET·SMS_FROM(친구가 직접) · 개발은 SMS_FAKE=on · SB_REGION 은 Supabase 가 넣는다
+const sms = makeSms(db, audit, { allRows, send: sendMany, env: (n: string) => Deno.env.get(n) ?? "" });
 
 // ---------- 성경필사(암송) — 이름을 누르면 교적 창 (Task 16 · 2026-09-30) ----------
 // 설계 §0 「이름을 누르면 교적 창」·§2 evPerson·§3 · 친구 결정 §8-8. 고르는 규칙·응답 모양은 events-person.ts(순수 함수)에 있다.
@@ -3328,6 +3332,11 @@ Deno.serve(async (req) => {
       case "eduCertSettingsSave": return json(await edu.eduCertSettingsSave(ctx, b));
       case "eduStats":           return json(await edu.eduStats(ctx, b));   // 📊 교육 통계(4단계 C · 2026-10-06)
       // 📝 헌금내역조회동의서(2026-12-11 · 역할 election · ocWipe 만 super — authz.ts)
+      case "smsPreview":      return json(await sms.smsPreview(ctx, b));
+      case "smsTest":         return json(await sms.smsTest(ctx, b));
+      case "smsSend":         return json(await sms.smsSend(ctx, b));
+      case "smsHistory":      return json(await sms.smsHistory(ctx, b));
+      case "smsOptout":       return json(await sms.smsOptout(ctx, b));
       case "ocList":          return json(await consent.ocList(ctx, b));
       case "ocAdd":           return json(await consent.ocAdd(ctx, b));
       case "ocRemove":        return json(await consent.ocRemove(ctx, b));
