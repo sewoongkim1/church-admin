@@ -2813,3 +2813,13 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
   .route-oc-consent .oc-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
   .route-oc-consent .oc-row{margin-bottom:0}
 }
+
+/* ✉️ 문자 보내기 (js/menus/sms/send.js) */
+.sms-chks { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 6px 0; }
+.sms-chk { display: inline-flex; gap: 4px; align-items: center; }
+.sms-mok, .sms-to, .sms-opt, .sms-paste, .sms-bodytext { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px 10px; margin: 4px 0; }
+.sms-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 320px; overflow: auto; }
+.sms-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(128,128,128,.25); }
+.sms-row > span:first-child { flex: 1; min-width: 0; }
+.sms-hist { padding: 6px 0; border-bottom: 1px solid rgba(128,128,128,.25); }
+.sms-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 0; }

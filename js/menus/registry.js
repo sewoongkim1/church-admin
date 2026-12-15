@@ -110,6 +110,9 @@ export const MENUS = [
   //   역할 election(SQL 020). 「기록 모두 지우기」는 총괄(super)만(서버 authz.ts ocWipe · 화면은 총괄에게만 단추). 성도님 앱 쪽은 성경암송 offering-consent.js.
   { id: "oc-consent", group: "선거", icon: "📝", label: "헌금내역조회동의서", desc: "명단 올리기 · 받는 기간 · 앱·종이·아직 현황 · 엑셀",
     role: "election", load: () => import("./election/consent.js") },
+  // ✉️ 문자 보내기(2026-12-15) — 교인명부 조건·붙여넣은 명단에게 안내 문자. 역할 sms(SQL 021).
+  { id: "sms-send", group: "문자", icon: "✉️", label: "문자 보내기", desc: "교인명부에서 고르거나 붙여 넣어 안내 문자 · 보낸 기록",
+    role: "sms", load: () => import("./sms/send.js") },
   { id: "members", group: "시스템", icon: "🔑", label: "담당자·역할", desc: "승인 대기 · 역할 주기 · 정지",
     role: "super", load: () => import("./system/members.js") },
   // 🧪 시험 참여자 — 시스템 묶음 · 총괄만(2026-10-02 친구 요청 · 그전에는 사역신청 묶음 · 역할 ministry).
@@ -123,7 +126,7 @@ export const MENUS = [
 ];
 
 // 묶음(대분류) 머리의 아이콘 — 메뉴 줄(중분류)의 아이콘과 겹치지 않게 고른다
-export const GROUP_ICON = { "교인명부": "👥", "성경암송": "📖", "설교·찬양": "⛪", "사역 신청": "🤝", "성경 필사·암송": "✍️", "교육 신청": "🎓", "봉사 당번 신청": "🙋", "새가족 관리": "💐", "선거": "🗳️", "시스템": "⚙️" };
+export const GROUP_ICON = { "교인명부": "👥", "성경암송": "📖", "설교·찬양": "⛪", "사역 신청": "🤝", "성경 필사·암송": "✍️", "교육 신청": "🎓", "봉사 당번 신청": "🙋", "새가족 관리": "💐", "선거": "🗳️", "문자": "✉️", "시스템": "⚙️" };
 
 // 메뉴 하나가 받는 역할들 — roles 배열 · role 배열 · role 글자 하나 모두 배열로
 export function menuRoles(m) {

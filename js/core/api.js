@@ -15,7 +15,8 @@ export async function call(action, payload = {}) {
   try {
     res = await fetch(window.SUPA.URL + "/functions/v1/church-admin", {
       method: "POST",
-      headers: { "Content-Type": "application/json", apikey: window.SUPA.ANON, Authorization: "Bearer " + token },
+      headers: { "Content-Type": "application/json", apikey: window.SUPA.ANON, Authorization: "Bearer " + token,
+        ...(action.startsWith("sms") ? { "x-region": "ap-northeast-2" } : {}) },   // 문자는 서울 지역에서(업체가 국외 IP 를 막는다)
       body: JSON.stringify({ ...payload, action }),
     });
   } catch { return { ok: false, error: "network" }; }
