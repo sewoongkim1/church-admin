@@ -130,6 +130,7 @@ async function call(token, action, extra = {}) {
 const PROBE = {
   meditationWeeks: {},                                             // 🌿 매일 묵상 — 읽기만
   getVerses: {},                                                   // 📊 통계 구절별 현황의 말씀 이름 — 성경암송 공개 말씀 목록 읽기만(2026-10-13)
+  ptUsage: {},                                                     // 📿 기도노트 사용현황(2026-12-22) — 이름 · 숫자만 읽기 · 아무것도 쓰지 않는다
   featureUsage: {},                                                // 📤 보내기 · 💬 게시판(2026-11) — 성경암송 feature_log 다섯 값 읽기만 · 기간 없음 = 전체 · 아무것도 쓰지 않는다
   // 헌금내역조회동의서(2026-12-11) — 읽기거나 틀린 입력(bad-id · bad-period · need-confirm)이라 아무것도 쓰지도 기록하지도 않는다
   ocList: {},

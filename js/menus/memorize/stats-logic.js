@@ -7,11 +7,13 @@ import { fmtDateLabel } from "../../core/picker.js";
 
 // ⑤ 의 이름은 "featureUsage"(2026-11) — "usage" 는 ① 기간별 사용현황이 이미 쓴다(lastTab · cache · data-tab 이 이 이름으로 가른다).
 export const TABS = [["usage", "기간별 사용현황"], ["verses", "구절별 현황"], ["challenge", "도전 현황"], ["blessing", "축복 기도문 사용현황"],
-  ["featureUsage", "📤 보내기 · 💬 게시판"]];
+  ["featureUsage", "📤 보내기 · 💬 게시판"], ["ptUsage", "📿 기도노트"]];
 // 빠른 기간 — 옛 화면의 단추 셋 그대로(전체기간 · 이번 달 · 최근 7일)
 export const QUICK = [["all", "전체기간"], ["month", "이번 달"], ["week", "최근 7일"]];
 export const GUBUNS = ["전체", "교구", "교회학교"];
 
+export const PT_NOTE = "기도제목·메모·기도문 같은 적으신 글은 이 화면에 나오지 않아요(앱이 읽지도 않아요) · 기도한 날 수는 위 기간 안의 날이고, 기도제목 수와 기도문은 지금 있는 만큼이에요 · 만 14세 미만 어린 부서는 빠져요";
+export const PT_CATS = { me: "나의 기도", church: "교회", mission: "선교", family: "가족", friend: "친구", work: "직장/학교", etc: "기타" };
 export const MSG = {
   empty: "이 기간에 기록이 없어요.",
   noChallenge: "이 기간·조건에 도전 기록이 없어요.",
@@ -166,4 +168,18 @@ export function usageView(d) {
     boardDays: n0(u?.boardDays), boardCount: n0(u?.boardCount), open: n0(u?.open), kakao: n0(u?.kakao), sheet: n0(u?.sheet),
     save: n0(u?.save), last: s0(u?.last) }));
   return { summary, byKind, byUser, empty: !byKind.length && !byUser.length };
+}
+
+// ── ⑥ 📿 기도노트(ptUsage · 2026-12-22) ──
+// 서버 답 → 화면 꼴. 칸을 하나씩 골라 담는다(user_id 같은 칸이 와도 들이지 않는다) · 분류는 PT_CATS 차례 · 차례는 서버가 준 그대로.
+export function ptView(d) {
+  const s = d?.summary || {};
+  const summary = { topicPeople: n0(s.topicPeople), activeTopics: n0(s.activeTopics), answeredTopics: n0(s.answeredTopics),
+    dayPeople: n0(s.dayPeople), dayCount: n0(s.dayCount), prayerPeople: n0(s.prayerPeople), aiToday: n0(s.aiToday) };
+  const got = {}; for (const c of d?.byCategory || []) got[s0(c?.category)] = n0(c?.count);
+  const byCategory = Object.keys(PT_CATS).map((k) => ({ category: k, label: PT_CATS[k], count: got[k] || 0 }));
+  const byDay = (d?.byDay || []).map((x) => ({ day: s0(x?.day), people: n0(x?.people) }));
+  const byUser = (d?.byUser || []).map((u) => ({ gubun: s0(u?.gubun), sosok: s0(u?.sosok), sebu: s0(u?.sebu), name: s0(u?.name),
+    active: n0(u?.active), answered: n0(u?.answered), days: n0(u?.days), last: s0(u?.last), prayer: u?.prayer === true }));
+  return { summary, byCategory, byDay, byUser, empty: !byUser.length };
 }

@@ -14,7 +14,7 @@ import { pickDate, pickMany, kstToday } from "../../core/picker.js";
 import { pickSummary, sameSet } from "../people/people-logic.js";
 import { TABS, QUICK, GUBUNS, MSG, nText, sumOf, quickRange, quickOf, defaultRange, rangeText, dateText, gubunCls,
   USAGE_KPI, usageCols, usageCell, usageBars, barPct, verseLabels, verseView, sosokOptions, challengeView, sosokLabel,
-  blessingView, blessingWho, usageView, USAGE_NOTE } from "./stats-logic.js";
+  blessingView, blessingWho, usageView, USAGE_NOTE, ptView, PT_NOTE } from "./stats-logic.js";
 
 const TITLE = `<h2 class="page-title">📊 통계</h2>`;
 // 메뉴를 나갔다 와도 남는 것(모듈 안) — 보던 보기 · 기간 · 도전 현황 거르기. 수는 메뉴를 열 때마다 새로 받는다.
@@ -111,6 +111,24 @@ function featureUsageHtml(d, from, to) {
         `${td(nText(r.kakao))}${td(nText(r.sheet))}${td(nText(r.save))}${td(nText(r.open))}${td(r.last || "-", "c")}</tr>`).join(""));
 }
 
+// ⑥ 📿 기도노트(ptUsage · 2026-12-22) — 요약 · 분류별 · 날짜별 기도한 분 · 누가(이름·소속 · 글은 없다) · 글은 모두 esc
+function ptUsageHtml(d, from, to) {
+  const note = `<p class="muted ms-note">${esc(PT_NOTE)}</p>`;
+  if (d.empty) return empty(MSG.empty) + note;
+  const s = d.summary;
+  return kpis([[s.topicPeople, "기도제목 쓴 분"], [s.activeTopics + s.answeredTopics, "기도제목 수"], [s.dayPeople, "기도한 분(기간)"], [s.dayCount, "기도한 날 합(기간)"],
+      [s.prayerPeople, "기도문 만든 분"], [s.aiToday, "오늘 기도문 만든 횟수"]]) +
+    toolbar(from, to, `기록 있는 분 ${nText(d.byUser.length)}명`) + note +
+    `<h3 class="sec-title">분류별 기도제목</h3>` +
+    table(d.byCategory.map((c) => th(c.label)).join(""), `<tr>${d.byCategory.map((c) => tdB(c.count)).join("")}</tr>`) +
+    `<h3 class="sec-title">날짜별 기도한 분</h3>` +
+    (d.byDay.length ? table(th("날짜", "c") + th("기도한 분"), d.byDay.map((r) => `<tr>${td(r.day, "c")}${tdB(r.people)}</tr>`).join("")) : empty(MSG.empty)) +
+    `<h3 class="sec-title">누가</h3>` +
+    table(th("구분", "l") + th("소속", "l") + th("이름", "l") + th("기도 중") + th("응답") + th("기도한 날(기간)") + th("마지막 기도한 날", "c") + th("기도문", "c"),
+      d.byUser.map((r) => `<tr>${tag(r.gubun)}${td(blessingWho(r), "l")}${td(r.name || "-", "l")}${td(nText(r.active))}${td(nText(r.answered))}` +
+        `${tdB(r.days)}${td(r.last || "-", "c")}${td(r.prayer ? "만듦" : "-", "c")}</tr>`).join(""));
+}
+
 const dateBtn = (k, label) => `<button type="button" class="pk-field ms-${k}" data-act="date" data-k="${k}" aria-haspopup="dialog" aria-expanded="false"` +
   ` aria-label="${label}"><span class="pk-field-v"></span><span class="pk-field-x" aria-hidden="true"></span></button>`;
 
@@ -188,6 +206,7 @@ export async function render(el, { call }) {
     }
     if (t === "challenge") { const r = await call("ranking", p); return r.ok ? { ok: true, list: r.list || [] } : r; }
     if (t === "featureUsage") { const r = await call("featureUsage", p); return r.ok ? { ok: true, ...usageView(r) } : r; }
+    if (t === "ptUsage") { const r = await call("ptUsage", p); return r.ok ? { ok: true, ...ptView(r) } : r; }
     const r = await call("blessingUsage", p);
     return r.ok ? { ok: true, ...blessingView(r) } : r;
   }
@@ -202,6 +221,7 @@ export async function render(el, { call }) {
       : tab === "verses" ? versesHtml(d, from, to)
         : tab === "challenge" ? challengeHtml(d.list, chal, from, to)
           : tab === "featureUsage" ? featureUsageHtml(d, from, to)
+            : tab === "ptUsage" ? ptUsageHtml(d, from, to)
             : blessingHtml(d, from, to);
   }
 

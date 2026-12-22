@@ -8,9 +8,9 @@ import { TABS, QUICK, MSG, nText, sumOf, addDays, quickRange, defaultRange, quic
   sosokOptions, challengeView, sosokLabel, blessingView, blessingWho, usageView, USAGE_NOTE } from "../js/menus/memorize/stats-logic.js";
 import { GU_ORDER, BU_ORDER } from "../js/menus/bibleevent/roster-logic.js";
 
-test("보기 다섯(⑤ 는 2026-11 · 이름 featureUsage — usage 는 ① 이 쓴다) · 빠른 기간 셋(옛 화면의 단추 이름)", () => {
-  assert.deepEqual(TABS.map(([k]) => k), ["usage", "verses", "challenge", "blessing", "featureUsage"]);
-  assert.deepEqual(TABS.map(([, t]) => t), ["기간별 사용현황", "구절별 현황", "도전 현황", "축복 기도문 사용현황", "📤 보내기 · 💬 게시판"]);
+test("보기 여섯(⑤ 는 2026-11 · ⑥ 은 2026-12-22 ptUsage · 이름 featureUsage — usage 는 ① 이 쓴다) · 빠른 기간 셋(옛 화면의 단추 이름)", () => {
+  assert.deepEqual(TABS.map(([k]) => k), ["usage", "verses", "challenge", "blessing", "featureUsage", "ptUsage"]);
+  assert.deepEqual(TABS.map(([, t]) => t), ["기간별 사용현황", "구절별 현황", "도전 현황", "축복 기도문 사용현황", "📤 보내기 · 💬 게시판", "📿 기도노트"]);
   assert.deepEqual(QUICK.map(([, t]) => t), ["전체기간", "이번 달", "최근 7일"]);
 });
 
@@ -246,4 +246,23 @@ test("개인정보 안내(privacy.html) 1번 — 성경암송 메뉴에서 게�
   assert.ok(p1.includes(")을 이름·소속별로 볼 수 있어요. 무엇을 남기고 얼마나 두는지는 앱의 안내를 따라요."));
   // featureUsage 는 다섯 값만 읽는다 — 쉴만한 물가·매일 묵상 같은 다른 열람 기록까지 이름으로 보는 것처럼 쓰지 않는다
   assert.ok(!p1.includes("앱의 열람 기록(게시판"), "열람 기록 전부를 이름으로 보는 것처럼 읽힌다");
+});
+
+// ⑥ 📿 기도노트(ptUsage · 2026-12-22) — 서버 답 → 화면 꼴 · user_id 를 들이지 않는다 · 분류는 일곱 칸 차례 · 화면 배선
+import { ptView } from "../js/menus/memorize/stats-logic.js";
+test("⑥ ptView — 칸만 골라 담고(user_id 안 들임) · 분류 일곱 칸을 차례대로 채운다 · 한 줄도 없으면 empty", () => {
+  const v = ptView({ summary: { topicPeople: 2, activeTopics: 3, answeredTopics: 1, dayPeople: 2, dayCount: 5, prayerPeople: 1, aiToday: 2 },
+    byCategory: [{ category: "church", count: 2 }, { category: "zzz", count: 9 }], byDay: [{ day: "2027-01-03", people: 2 }],
+    byUser: [{ user_id: "SECRET", gubun: "교구", sosok: "사랑", sebu: "99", name: "홍길동", active: 2, answered: 1, days: 4, last: "2027-01-03", prayer: true }] });
+  assert.equal(v.empty, false);
+  assert.deepEqual(v.byCategory.map((c) => c.category), ["me", "church", "mission", "family", "friend", "work", "etc"]);
+  assert.equal(v.byCategory.find((c) => c.category === "church").count, 2);
+  assert.ok(!JSON.stringify(v).includes("SECRET"), "user_id 가 화면 꼴에 들어왔다");
+  assert.equal(v.byUser[0].prayer, true);
+  assert.equal(ptView({}).empty, true);
+});
+test("⑥ 화면(stats.js) — ptUsage 를 기간과 함께 부르고 그 탭을 그린다", () => {
+  const src = readFileSync(new URL("../js/menus/memorize/stats.js", import.meta.url), "utf8");
+  assert.ok(src.includes('if (t === "ptUsage") { const r = await call("ptUsage", p); return r.ok ? { ok: true, ...ptView(r) } : r; }'));
+  assert.ok(src.includes(': tab === "ptUsage" ? ptUsageHtml(d, from, to)'));
 });
