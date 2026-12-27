@@ -5,6 +5,7 @@
 //   역할 content(삭제만 super). ⚠️ ②는 GitHub 워크플로를 성경암송 api 가 깨운다(여기선 안 건드림).
 import { esc, toast, dialog, busy, errorText } from "../../core/ui.js";
 import { refFullOf, refMismatch } from "./verse-ref-logic.js";
+import { looksLikeUrl, sermonDateOf, metaPayload, URL_IN_SCRIPTURE } from "./sermon-form-logic.js";
 
 const TITLE = `<h2 class="page-title">⛪ 설교·찬양</h2>`;
 const CATS = ["주일설교", "월삭예배", "금요성령집회", "새벽기도회", "송구영신예배", "특별집회", "청년예배"];
@@ -134,6 +135,7 @@ export async function render(el, { me, call }) {
       e.preventDefault();
       const videoId = vidOf($("sj-url").value);
       if (!videoId) { $("sj-status").textContent = "유튜브 주소/ID 를 확인해 주세요."; return; }
+      if (looksLikeUrl($("sj-scripture").value)) { $("sj-status").textContent = URL_IN_SCRIPTURE; $("sj-scripture").focus(); return; }
       const job = { videoId, title: $("sj-title").value, date: $("sj-date").value, category: $("sj-cat").value, preacher: $("sj-preacher").value, scripture: $("sj-scripture").value, transcript: $("sj-transcript").value };
       // 불러온 구절 번호도 함께 — 서버가 그 구절의 비어 있는 설교 주소를 채운다(없으면 예배일이 같은 이번 주 구절 · 2026-10-11)
       const verseNo = Number($("sj-pull-no").value) || 0;
@@ -158,7 +160,7 @@ export async function render(el, { me, call }) {
     const sermons = r.sermons || [];
     body.innerHTML = sermons.length ? sermons.map((s) => `
       <div class="card" data-id="${esc(s.id)}">
-        <div>${s.hidden ? '<span class="muted">[숨김] </span>' : ""}<b>${esc(s.title || "")}</b> <span class="muted">${esc(s.svc_date || "")} · ${esc(s.category || "")}${s.preacher ? " · " + esc(s.preacher) : ""}</span></div>
+        <div>${s.hidden ? '<span class="muted">[숨김] </span>' : ""}<b>${esc(s.title || "")}</b> <span class="muted">${esc(sermonDateOf(s))} · ${esc(s.category || "")}${s.preacher ? " · " + esc(s.preacher) : ""}</span></div>
         <div class="acts"><button class="btn" data-act="meta">제목·예배일·구분·설교자·숨김 고치기</button>${isSuper ? `<button class="btn danger" data-act="del">삭제</button>` : ""}</div>
         <div class="sm-edit" hidden></div>
       </div>`).join("") : `<p class="muted">설교가 없어요.</p>`;
@@ -175,16 +177,17 @@ export async function render(el, { me, call }) {
     const box = card.querySelector(".sm-edit"); box.hidden = false;
     box.innerHTML = `<div class="ma-grid" style="margin-top:8px">
       <label class="field ma-wide"><span>제목</span><input id="me-title" maxlength="200" value="${esc(s.title || "")}"></label>
-      <label class="field"><span>예배일</span><input id="me-date" type="date" value="${esc(s.svc_date || "")}"></label>
+      <label class="field"><span>예배일</span><input id="me-date" type="date" value="${esc(sermonDateOf(s))}"></label>
       <label class="field"><span>구분</span><select id="me-cat">${catOpts(s.category)}</select></label>
       <label class="field"><span>설교자</span><input id="me-preacher" maxlength="60" value="${esc(s.preacher || "")}"></label>
       <label class="field"><span>숨김</span><select id="me-hidden"><option value="">보임</option><option value="1"${s.hidden ? " selected" : ""}>숨김</option></select></label>
       <label class="field ma-wide"><span>설교 구절(그날 본문 · 암송 구절과 다름)</span><input id="me-scripture" maxlength="200" value="${esc(s.scripture || "")}" placeholder="예: 요한복음 3:16-21"></label>
     </div><button class="btn primary" data-act="save">저장</button>`;
     box.querySelector('[data-act="save"]').addEventListener("click", async () => {
-      const sermon = { id: s.id, title: box.querySelector("#me-title").value, svc_date: box.querySelector("#me-date").value,
-        category: box.querySelector("#me-cat").value, preacher: box.querySelector("#me-preacher").value, hidden: !!box.querySelector("#me-hidden").value,
-        scripture: box.querySelector("#me-scripture").value };
+      const v = (id) => box.querySelector(id).value;
+      if (looksLikeUrl(v("#me-scripture"))) { toast(URL_IN_SCRIPTURE); box.querySelector("#me-scripture").focus(); return; }
+      const sermon = metaPayload(s.id, { title: v("#me-title"), date: v("#me-date"), category: v("#me-cat"),
+        preacher: v("#me-preacher"), hidden: v("#me-hidden"), scripture: v("#me-scripture") });
       await busy(el, async () => { const r = await call("sermonStaffSave", { sermon }); toast(r.ok ? "저장했어요." : errorText(r)); if (r.ok) loadList(); });
     });
   }
