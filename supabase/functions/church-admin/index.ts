@@ -13,6 +13,7 @@ import { ORDER_NOT_LIVE, orderIsLive, statusPatch } from "./ministry.ts";
 import { ministryFreqOf, ministryHtml, ministryMemberLine, ministryTimeIn, MINISTRY_FREQ_COLS, MINISTRY_FREQ_KEYS,
   appointNeedsConfirm, catalogKindIn, catalogTeamClash, catalogTeamIn } from "./catalog.ts";
 import { appIdentityKey, legacyNorm, ministryPaperKeys, ministryPaperOne, paperName, paperTeamAmbiguous, paperTeamCands, PAPER_MAX_ROWS } from "./paper.ts";
+import { lookupNames, newcomerItems, markTaken } from "./member-newcomers.ts";
 import { applicantFromPaper, applicantFromWho, churchFor, churchPositionFor, lookupKeys, toCand, type Cand } from "./people-match.ts";
 import { parseSearch, searchDetail, sortOrder, statsOf, posPickFilter, PAGE_SIZE, PHOTO_TTL, FILTER_KEYS, type Search } from "./people-query.ts";
 // 성경필사(암송)(Task 5) — 기존 import 줄은 고치지 않고 새 줄로 더한다. Task 6~8 은 여기 든 이름을 다시 들이지 않는다(두 번 선언 = 배포 실패).
@@ -1520,6 +1521,31 @@ async function memberFind(ctx: Ctx, b: any) {
   if (error) throw error;
   await audit(ctx, "member.search", "", { q: q.slice(0, 40), n: (data ?? []).length });
   return { ok: true, users: (data ?? []).slice(0, 50), more: (data ?? []).length > 50 };
+}
+
+// 「새가족에서 옮길 분」(2026-12-28) — 읽기만. 옮기기는 화면이 기존 memberUpdate 를 그대로 부른다.
+async function memberNewcomers(ctx: Ctx) {
+  const source = await peopleSource();
+  if (!source) return { ok: true, items: [], source: null };
+  const users = await allRows(() => db.from("users")
+    .select("id,type,gu,mok,bu,grade,name,identity_key,created_at,last_seen_at")
+    .eq("type", "교구").eq("gu", "새가족").order("created_at", { ascending: false }).order("id"));
+  const names = lookupNames(users), people: any[] = [];
+  for (let i = 0; i < names.length; i += 100) {
+    const { data, error } = await db.from("church_people").select("person_id,name_key,mok1,mok3,kind2,registered_date")
+      .in("name_key", names.slice(i, i + 100));
+    if (error) throw error;
+    people.push(...(data ?? []));
+  }
+  const found = newcomerItems(users, people);
+  const keys = [...new Set(found.flatMap((it) => it.choices.map((c) => c.key)))];
+  const holders = new Map<string, string>();
+  for (let i = 0; i < keys.length; i += 40) {
+    for (const [k, v] of await keysToUserIds(keys.slice(i, i + 40))) holders.set(k, v);
+  }
+  const items = markTaken(found, holders);
+  await audit(ctx, "member.newcomers", "", { n: items.length });
+  return { ok: true, items, source };
 }
 
 async function memberHistory(_ctx: Ctx, b: any) {
@@ -3259,6 +3285,7 @@ Deno.serve(async (req) => {
       case "peopleSearch": return json(await peopleSearch(ctx, b));
       case "peoplePerson": return json(await peoplePerson(ctx, b));
       case "memberFind":         return json(await memberFind(ctx, b));
+      case "memberNewcomers":    return json(await memberNewcomers(ctx));
       case "memberHistory":      return json(await memberHistory(ctx, b));
       case "memberUpdate":       return json(await memberUpdate(ctx, b));
       case "memberMergePreview": return json(await memberMergePreview(ctx, b));

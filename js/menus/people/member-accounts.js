@@ -24,6 +24,7 @@ export async function render(el, { me, call }) {
       <input id="ma-q" type="search" class="search a-search" placeholder="이름으로 찾기" maxlength="80" aria-label="이름으로 찾기">
       <div class="acts"><button class="btn primary" type="submit">찾기</button></div>
     </form>
+    <div id="ma-new"></div>
     <p id="ma-sstatus" class="muted"></p>
     <div id="ma-results"></div>
     <div id="ma-editor"></div>`;
@@ -140,6 +141,60 @@ export async function render(el, { me, call }) {
           <div class="chg">${esc(label(x.before_profile))} → ${esc(label(x.after_profile))}</div><div class="muted">사유: ${esc(x.reason)}</div></div>`).join("")
       : `<p class="muted">변경 이력이 없어요.</p>`);
   }
+
+  // 새가족에서 옮길 분(2026-12-28) — 앱 계정은 「새가족」인데 교인명부에는 교구가 있는 분.
+  //   이름으로만 맞대므로 저절로 옮기지 않는다 — 한 분씩 확인 창을 거쳐 memberUpdate.
+  async function loadNewcomers() {
+    const box = $("ma-new"); if (!box) return;
+    box.innerHTML = `<p class="muted">새가족에서 옮길 분을 찾는 중…</p>`;
+    const d = await call("memberNewcomers");
+    if (!box.isConnected) return;
+    if (!d.ok) { box.innerHTML = `<p class="muted">새가족에서 옮길 분 — ${esc(errorText(d))}</p>`; return; }
+    if (!d.source) { box.innerHTML = ""; return; }
+    const open = box.querySelector("details")?.open;
+    box.innerHTML = `<details class="card ma-newbox"${open ? " open" : ""}>
+      <summary><b>새가족에서 옮길 분 ${d.items.length}명</b></summary>
+      <p class="muted">앱 계정은 「새가족」인데 교인명부(${esc(d.source.source_date)} 기준)에는 교구가 있는 분이에요. 이름으로만 맞췄으니 같은 분인지 확인하고 옮겨 주세요.</p>
+      ${d.items.map((it, i) => `<div class="ma-new" data-i="${i}">
+        <div><b>${esc(it.name)}</b> <span class="muted">새가족 ${esc(it.mok)} · 앱 처음 ${day(it.created_at)} · 최근 ${day(it.last_seen_at)}</span></div>
+        ${it.choices.map((c, j) => `<div class="ma-to">
+          <div>→ <b>${esc(c.gu)}교구 ${c.mok ? esc(c.mok) + (c.mok === "남성" ? " 목장" : "목장") : "(목장 배정 전)"}</b>
+            <span class="muted">명부 등록 ${c.registered ? day(c.registered) : "날짜 없음"}</span>
+            ${c.far ? `<span class="ma-warn">다른 분일 수 있어요</span>` : ""}
+            ${c.taken ? `<span class="ma-warn">이 소속의 계정이 이미 있어요${isSuper ? "" : " — 총괄에게 합치기를 요청하세요"}</span>` : ""}</div>
+          ${c.mok && (!c.taken || isSuper) ? `<button type="button" class="btn" data-j="${j}">${c.taken ? "합치기" : "옮기기"}</button>` : ""}
+        </div>`).join("")}
+      </div>`).join("") || `<p class="muted">지금은 옮길 분이 없어요.</p>`}
+    </details>`;
+    box.querySelectorAll("button[data-j]").forEach((btn) => btn.addEventListener("click", () => {
+      const it = d.items[Number(btn.closest(".ma-new").dataset.i)];
+      move(it, it.choices[Number(btn.dataset.j)]);
+    }));
+  }
+
+  async function move(it, c) {
+    if (saving) return;
+    const before = { type: "교구", gu: "새가족", mok: it.mok, name: it.name };
+    const profile = { type: "교구", gu: c.gu, mok: c.mok, bu: null, grade: null, name: it.name };
+    const pending = { user_id: it.user_id, expected_key: it.identity_key, profile, reason: "새가족 → 교구 배정(교인명부)" };
+    const warn = (it.choices.length > 1 ? "\n\n⚠️ 명부에 같은 이름이 여러 곳에 있어요." : "")
+      + (c.far ? "\n\n⚠️ 명부 등록일과 앱을 처음 쓴 날이 많이 달라요. 다른 분일 수 있어요." : "");
+    selected = null; $("ma-editor").innerHTML = `<p id="ma-estatus" class="muted"></p><div id="ma-history" class="ma-hist"></div>`;
+    saving = true;
+    if (c.taken) await busy($("ma-new"), () => onConflict(pending));   // 합치기 확인 창이 두 기록 수를 보여 준다
+    else if (await dialog({ title: "같은 분이 맞나요?", text: `${label(before)}\n→ ${label(profile)}${warn}`, ok: "옮기기", cancel: "그만두기" })) {
+      await busy($("ma-new"), async () => {
+        const r = await call("memberUpdate", pending);
+        if (r.ok) toast("옮겼어요.");
+        else if (r.error === "identity-conflict") await onConflict(pending);
+        else setStatus("ma-estatus", errorText(r));
+      });
+    }
+    saving = false;
+    loadNewcomers();
+  }
+
+  loadNewcomers();
 
   $("ma-search").addEventListener("submit", (e) => {
     e.preventDefault(); const q = norm($("ma-q").value); if (q) search(q);

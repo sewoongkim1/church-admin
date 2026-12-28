@@ -2813,3 +2813,11 @@ select{min-height:var(--tap);padding:0 10px;border:1px solid var(--border);borde
   .route-oc-consent .oc-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
   .route-oc-consent .oc-row{margin-bottom:0}
 }
+
+/* 👤 성도 계정 — 새가족에서 옮길 분(2026-12-28) */
+.route-member-accounts .ma-newbox summary{cursor:pointer;color:var(--navy)}
+.route-member-accounts .ma-new{border-top:1px solid var(--border);padding:10px 0}
+.route-member-accounts .ma-to{display:flex;align-items:center;gap:10px;margin-top:6px}
+.route-member-accounts .ma-to>div{flex:1;min-width:0}
+.route-member-accounts .ma-to .btn{flex:none}
+.route-member-accounts .ma-warn{display:block;color:#b3541e;font-size:.88rem;font-weight:700}
