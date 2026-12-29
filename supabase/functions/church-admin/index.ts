@@ -92,6 +92,7 @@ import { checkTree, describeLeaf, statusOf } from "./ask-people.ts";
 import { visitCard, visitFacts, visitPointsOut, visitSchema, VISIT_SYSTEM } from "./visit-card.ts";
 // 📖 성경암송 기록(2026-10-15) — 교인카드 탭 · 심방 카드(본인 · 가족) · 총괄만
 import { doneVerseNos, memoAccountsFor, memoSummary, withMemoTab, type MemoPin, type MemoSummary } from "./memo-rec.ts";
+import { makeAppMenus } from "./app-menus.ts";
 import Anthropic from "npm:@anthropic-ai/sdk@0.131.0";
 
 const cors = {
@@ -137,6 +138,7 @@ async function audit(ctx: Ctx, action: string, target: string, detail: Record<st
 
 // 사역 이력 액션 열(history-db.ts makeHistory) — db·audit 를 넘겨 만든다(이름은 historyApi — 「history」는 브라우저 전역과 헷갈린다)
 const historyApi = makeHistory({ db, audit });
+const appMenus = makeAppMenus({ db, audit });   // 🔐 암송앱 메뉴 권한(2026-12-29 · app-menus.ts)
 
 // 📊 사역 통계(2026-10-06) — 재료는 SQL ministry_stats_facts() 한 번(jsonb 하나 · 1,000줄 함정 없음), 세는 일은 ministry-stats.ts(순수).
 //   재료에는 사람 번호·태어난 해가 들어 있다 — 여기서 묶음 숫자로 바꿔 그 숫자만 돌려준다(재료를 응답에 싣지 않는다).
@@ -3268,6 +3270,9 @@ Deno.serve(async (req) => {
       case "membersSetStatus": return json(await membersSetStatus(ctx, b));
       case "lifeResetList":    return json(await lifeResetList());
       case "lifeResetDo":      return json(await lifeResetDo(ctx, b));
+      case "appMenuList":      return json(await appMenus.list());
+      case "appMenuDecide":    return json(await appMenus.decide(ctx, b));
+      case "appMenuRemove":    return json(await appMenus.remove(ctx, b));
       case "auditList":        return json(await auditList(b));
       case "ministryAppointed": return json(await ministryAppointed());
       case "ministryList":      return json(await ministryList());

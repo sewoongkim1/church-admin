@@ -120,6 +120,8 @@ export const MENUS = [
     role: "super", load: () => import("./system/audit.js") },
   { id: "life-reset", group: "시스템", icon: "🔑", label: "확인 번호 풀기", desc: "교회 생활 확인 번호를 잊은 분 풀어 주기",
     role: "super", load: () => import("./system/life-reset.js") },
+  { id: "app-menus", group: "시스템", icon: "🔐", label: "앱 메뉴 권한", desc: "성경암송 앱의 🔒 메뉴를 쓸 분 승인·빼기",
+    role: "super", load: () => import("./system/app-menus.js") },
 ];
 
 // 묶음(대분류) 머리의 아이콘 — 메뉴 줄(중분류)의 아이콘과 겹치지 않게 고른다
