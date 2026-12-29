@@ -8,7 +8,7 @@
 //    새가족 칸은 personOut 이 하는 일에 따라 고른다 — 여기서 줄을 통째로 돌려주지 않는다.
 // ⚠️ 기록(audit) detail 에 새가족의 이름·전화를 싣지 않는다(줄 id·수만). 담당자 이름은 다른 메뉴와 같이 실린다(nf.staff).
 // ⚠️ 승인(nfStaffApprove): 대기 중인 분을 active 로 만들며 **nfteam 하나만** 준다 — 역할 이름을 몸통에서 받지 않는다(친구 2026-10-07 판단 A).
-import { canAssign, canCardRead, canCardWrite, canPastor, certNo, checkCard, checkKinds, dupKey, hasCheck, isDate,
+import { canAssign, canCardRead, canCardWrite, canPastor, certNo, checkCard, checkKinds, dupKey, hasCheck, isDate, isStopped,
   kstDate, listScope, NF_BAD, NF_BASES, NF_KINDS, buildStats, parishGate, personOut, stageOf, type NfView } from "./nf-rules.ts";
 import { norm } from "./authz.ts";
 
@@ -26,7 +26,7 @@ const PERSON_COLS = "id,card_id,seq,relation,name,gender,birth,birth_lunar,phone
   "parish,parish_at,ceremony_id,attended,cert_no,stopped_at,stop_reason,wait_note,updated_at";
 const HELPER_COLS = "id,name,services,member_id,resting";
 // 성경암송 앱의 교육 체크(성경암송 저장소 supabase/newfamily_check.sql) — 여기서는 읽기만 한다
-const CHECK_COLS = "person_id,learning_on,done_on,class_on,registered_on";
+const CHECK_COLS = "person_id,learning_on,done_on,class_on,registered_on,stopped_on";
 export const NF_BUCKET = "newfamily";
 export const NF_PHOTO_MAX = 1500000;   // 1.5MB — 화면이 긴 변 1600px JPEG 로 줄여 보낸다
 export const NF_PHOTO_TTL = 300;       // 서명 주소 5분
@@ -105,9 +105,9 @@ export function makeNf(db: Db, audit: Audit, deps: {
   async function checkOf(id: string): Promise<any | null> {
     return (await checkMap([id])).get(id) ?? null;
   }
-  const inHand = (stage: string) => stage === "ready" || stage === "learning";   // 아직 섬김이 손에 있는 분
+  const inHand = (stage: string) => stage === "before" || stage === "learning" || stage === "class";   // 아직 섬김이 손에 있는 분
 
-  // 섬김이마다 지금 맡은 수(교육 시작 전·교육진행중) — 배정 화면과 함께 쓰는 분 화면이 같이 쓴다
+  // 섬김이마다 지금 맡은 수(교육전·교육중·통합교육) — 배정 화면과 함께 쓰는 분 화면이 같이 쓴다
   async function helperLoads(): Promise<Map<string, number>> {
     const rows = await deps.allRows(() => db.from("nf_people")
       .select("id,helper_id,target,parish,cert_no,stopped_at").not("helper_id", "is", null));
@@ -507,7 +507,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
     if (error) throw error;
     return data ?? null;
   }
-  // 운영팀 — 수료 대상 바꾸기 · 멈춤/풀기 · 등록식을 미루는 사정. 화면이 본 updated_at(base)이 다르면 changed.
+  // 운영팀 — 수료 대상 바꾸기 · 교육중단/풀기 · 등록식을 미루는 사정. 화면이 본 updated_at(base)이 다르면 changed.
   //   수료 대상을 「아니오」로: 교육 체크가 있으면 has-checks → force(체크는 지우지 않는다) · 수료번호를 드린 분은 confirmed.
   async function nfPersonSet(ctx: any, b: any) {
     if (!isChief(ctx)) return CHIEF_ONLY;
@@ -546,7 +546,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
   }
 
   // 섬김이 배정·바꾸기·풀기(운영팀 · 정착팀 총무). 교육이 1:1 이라 한 분에 한 분.
-  //   수료 대상이 아니면 not-target · 멈춘 분 stopped · 교육을 마친 분 finished · 쉬는 중인 섬김이 resting.
+  //   수료 대상이 아니면 not-target · 교육중단한 분 stopped · 교육을 마친 분 finished · 쉬는 중인 섬김이 resting.
   //   바꿔도 앱에서 한 체크는 그대로 남는다.
   async function nfAssign(ctx: any, b: any) {
     const v = await viewOf(ctx);
@@ -559,8 +559,8 @@ export function makeNf(db: Db, audit: Audit, deps: {
     const p = await personRow(id);
     if (!p) return NOT_FOUND;
     if (!p.target) return { ok: false, error: "not-target" };
-    if (p.stopped_at) return { ok: false, error: "stopped" };
     const done = await checkOf(id);
+    if (isStopped(p, done)) return { ok: false, error: "stopped" };
     if (p.cert_no || done?.done_on || done?.registered_on) return { ok: false, error: "finished" };
     if (helperId) {
       const { data: h, error } = await db.from("nf_helpers").select("id,resting").eq("id", helperId).maybeSingle();
@@ -620,8 +620,9 @@ export function makeNf(db: Db, audit: Audit, deps: {
     if (list.length && !list.includes(parish)) return { ok: false, error: "bad-parish" };
     const p = await personRow(id);
     if (!p) return NOT_FOUND;
-    if (p.stopped_at) return { ok: false, error: "stopped" };
-    const gate = parishGate(p, await checkOf(id));
+    const check = await checkOf(id);
+    if (isStopped(p, check)) return { ok: false, error: "stopped" };
+    const gate = parishGate(p, check);
     if (gate) return { ok: false, error: gate };
     const r = await patchPerson(p, { parish, parish_at: nowIso() });
     if (r.ok) await audit(ctx, "nf.parish", id, { op: p.parish ? "change" : "set", parish });
@@ -653,7 +654,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
       deps.allRows(() => db.from("nf_settings").select("year,next_no")),
     ]);
     const checks = await checkMap(people.map((p: any) => String(p.id)));
-    const open = (p: any) => !p.cert_no && !p.stopped_at;
+    const open = (p: any) => !p.cert_no && !isStopped(p, checks.get(String(p.id)));
     const row = (p: any) => ({ id: String(p.id), name: p.name, gender: p.gender || "", parish: p.parish || "",
       helperName: p.helper_id ? (names.get(String(p.helper_id)) ?? "") : "" });
     const by = new Map<string, any[]>();
@@ -729,9 +730,12 @@ export function makeNf(db: Db, audit: Audit, deps: {
     if (c.confirmed_at) return { ok: false, error: "confirmed" };
     const stamp = nowIso();
     let added = 0;
-    if (add.length) {
+    // 앱에서 교육중단한 분은 담지 않는다(어드민에서 중단한 분은 아래 stopped_at 조건이 거른다)
+    const addChecks = add.length ? await checkMap(add) : new Map();
+    const addable = add.filter((x) => !addChecks.get(x)?.stopped_on);
+    if (addable.length) {
       const { data, error } = await db.from("nf_people").update({ ceremony_id: id, attended: true, updated_at: stamp })
-        .in("id", add).is("ceremony_id", null).is("cert_no", null).is("stopped_at", null).eq("target", true).neq("parish", "").select("id");
+        .in("id", addable).is("ceremony_id", null).is("cert_no", null).is("stopped_at", null).eq("target", true).neq("parish", "").select("id");
       if (error) throw error;
       added = (data ?? []).length;
     }

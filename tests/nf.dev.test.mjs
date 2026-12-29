@@ -208,7 +208,7 @@ test("카드 — 영접팀이 넣고, 총무는 읽기만, 섬김이는 못 본�
   assert.equal(r.body.ok, true);
   assert.equal(r.body.card.address, "시험시 시험구 시험로 1");
   assert.equal(r.body.people.length, 2);
-  assert.equal(r.body.people[0].stage, "wait_helper");
+  assert.equal(r.body.people[0].stage, "before");
   assert.equal(r.body.people[1].stage, "info");
   assert.equal(r.body.guides[0].phone, "010-0000-0001");
   W.p1 = r.body.people[0].id; W.p2 = r.body.people[1].id; W.base = r.body.card.updatedAt;
@@ -262,7 +262,7 @@ test("배정 — 총무·운영팀만 · 수료 대상만 · 쉬는 중인 섬�
   assert.equal(mine.scope, "mine");
   assert.equal(mine.people.length, 1);
   assert.equal(mine.people[0].id, W.p1);
-  assert.equal(mine.people[0].stage, "ready");
+  assert.equal(mine.people[0].stage, "before");
   assert.deepEqual(mine.helpers, []);
   for (const k of ["address", "birth", "tel", "baptized"]) assert.equal(k in mine.people[0], false, k);
   assert.deepEqual(mine.people[0].guides, [{ name: "시험인도", mok: "기쁨-25" }]);
@@ -295,7 +295,7 @@ test("수료 대상·멈춤 — 운영팀만", async () => {
   r = await call(chief.token, "nfPersonSet", { person_id: W.p1, base: r.body.updatedAt, stopped: false });
   assert.equal(r.body.ok, true);
   now = (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
-  assert.equal(now.stage, "ready");
+  assert.equal(now.stage, "before");
 });
 
 test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
@@ -307,10 +307,17 @@ test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   assert.ok(Array.isArray(list));
   const parish = list[0] || "믿음-35";
   assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.error, "not-ready");
-  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { learning_on: null, done_on: kst(0), class_on: kst(0) });
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { class_on: kst(0) });
+  assert.equal((await one()).stage, "class");
+  // 앱에서 교육중단 → 배정·교구가 막힌다
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { stopped_on: kst(0) });
+  assert.equal((await one()).stage, "stopped");
+  assert.equal((await call(L.token, "nfAssign", { person_id: W.p1, helper_id: "" })).body.error, "stopped");
+  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.error, "stopped");
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { stopped_on: null, learning_on: null, done_on: kst(0) });
   const p = await one();
   assert.equal(p.stage, "wait_parish");
-  assert.deepEqual(p.checks, { learningOn: null, doneOn: kst(0), classOn: kst(0), registeredOn: null });
+  assert.deepEqual(p.checks, { learningOn: null, doneOn: kst(0), classOn: kst(0), registeredOn: null, stoppedOn: null });
   // 교육완료한 분은 섬김이를 바꾸지 않는다
   assert.equal((await call(L.token, "nfAssign", { person_id: W.p1, helper_id: "" })).body.error, "finished");
 

@@ -10,8 +10,8 @@ import { nfWord, BASIS_OPTIONS, DONE_LABEL, rateText, statsSheet, yearOptions, S
 
 const TITLE = `<h2 class="page-title">📊 새가족 통계</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
-const STAGE_NAME = { wait_helper: "배정 기다림", ready: "교육 시작 전", learning: "교육진행중", wait_parish: "교구 배정 기다림", parish: "교구 배정됨",
-  registered: "등록 완료", stopped: "멈춤", done: "등록식 마침", info: "정보만" };
+const STAGE_NAME = { before: "교육전", learning: "교육중", class: "통합교육", wait_parish: "교육완료", parish: "교구배정",
+  done: "환영식(등록식)", registered: "등록완료", stopped: "교육중단", info: "정보만" };
 
 const table = (head, rows, cls = "") => `<div class="nf-tw"><table class="nf-t ${cls}"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
   <tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ` class="n"` : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;

@@ -86,20 +86,19 @@ test("명단의 글 — 둘째 줄·인도자·단계", () => {
   assert.equal(personLine({ relation: "자녀", gender: "", ageBand: "미취학" }), "자녀 · 미취학");
   assert.equal(guideLine({ guides: [{ name: "박인도", mok: "기쁨-25" }, { name: "최인도", mok: "" }] }), "인도 박인도(기쁨-25), 최인도");
   assert.equal(guideLine({ guides: [] }), "");
-  assert.equal(stageText({ stage: "learning", stageLabel: "교육진행중" }), "교육진행중");
+  assert.equal(stageText({ stage: "learning", stageLabel: "교육중" }), "교육중");
   assert.equal(stageText({ stage: "wait_helper", stageLabel: "배정 기다림" }), "배정 기다림");
 });
 
-test("groupByStage — 할 일이 있는 단계가 위로 · 이름 찾기 · 통합교육신청만", () => {
+test("groupByStage — 흐름 차례 · 이름 찾기 · 통합교육 체크한 분만", () => {
   const people = [
     { id: 1, name: "가나", stage: "info", stageLabel: "정보만" },
-    { id: 2, name: "다라", stage: "learning", stageLabel: "교육진행중" },
-    { id: 3, name: "마바", stage: "learning", stageLabel: "교육진행중", checks: { classOn: "2026-10-08" } },
-    { id: 4, name: "사아", stage: "wait_helper", stageLabel: "배정 기다림" },
+    { id: 2, name: "다라", stage: "learning", stageLabel: "교육중" },
+    { id: 3, name: "마바", stage: "class", stageLabel: "통합교육", checks: { classOn: "2026-10-08" } },
+    { id: 4, name: "사아", stage: "before", stageLabel: "교육전" },
   ];
   const g = groupByStage(people);
-  assert.deepEqual(g.map((x) => x.stage), ["wait_helper", "learning", "info"]);
-  assert.deepEqual(g[1].people.map((p) => p.id), [2, 3]);
+  assert.deepEqual(g.map((x) => x.stage), ["before", "learning", "class", "info"]);
   assert.deepEqual(groupByStage(people, "마").map((x) => x.people.length), [1]);
   assert.deepEqual(groupByStage(people, "", true).flatMap((x) => x.people.map((p) => p.id)), [3]);
   assert.deepEqual(groupByStage([], ""), []);
@@ -134,8 +133,8 @@ test("shrinkSize — 긴 변 1600", () => {
 
 test("checkLine — 앱에서 체크한 것과 날짜", () => {
   assert.equal(checkLine({ checks: { learningOn: null, doneOn: "2026-10-12", classOn: "2026-10-09", registeredOn: "2026-11-01" } }),
-    "교육완료 10.12 · 통합교육신청 10.09 · 등록완료 11.01");
-  assert.equal(checkLine({ checks: { learningOn: "2026-10-04" } }), "교육진행중 10.04");
+    "통합교육 10.09 · 교육완료 10.12 · 등록완료 11.01");
+  assert.equal(checkLine({ checks: { learningOn: "2026-10-04", stoppedOn: "2026-10-20" } }), "교육중 10.04 · 교육중단 10.20");
   assert.equal(checkLine({}), "");
 });
 

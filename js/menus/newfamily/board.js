@@ -1,7 +1,7 @@
 // 👣 새가족 현황 — 한 분마다 지금 몇째 걸음인지 · 섬김이 배정 · 교구 배정(새가족 · 2026-10-07 · 설계 v2 §3·§6)
-//   서버: nfList(하는 일에 따라 칸이 다르다) · nfAssign(운영팀·정착팀 총무) · nfPersonSet(운영팀 — 수료 대상·멈춤) · nfParishSet(목사님·운영팀).
+//   서버: nfList(하는 일에 따라 칸이 다르다) · nfAssign(운영팀·정착팀 총무) · nfPersonSet(운영팀 — 수료 대상·교육중단) · nfParishSet(목사님·운영팀).
 //   섬김이에게는 자기에게 배정된 분만 온다(이름·전화·인도자·체크). 규칙·말은 nf-logic.js(시험).
-//   교육 상태는 성경암송 앱 「새가족 → 교육현황」의 체크를 보여 주기만 한다(친구 2026-12-29). 흐름: 교육완료 → 교구 배정 → 등록식.
+//   교육 상태는 성경암송 앱 「새가족 → 교육현황」의 체크를 보여 주기만 한다(친구 2026-12-29). 흐름: 교육전 → 교육중 → 통합교육 → 교육완료 → 교구배정 → 환영식 → 등록완료 · 교육중단.
 // ⚠️ 서버 글자는 모두 esc. 전화는 눌러서 걸리게(숫자만 tel: 로).
 import { esc, toast, busy, dialog, errorText } from "../../core/ui.js";
 import { openForm } from "../../core/modal.js";
@@ -13,9 +13,9 @@ const TITLE = `<h2 class="page-title">👣 새가족 현황</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
 const tel = (p) => (p ? `<a class="nf-tel" href="tel:${esc(p.replace(/\D/g, ""))}">${esc(p)}</a>` : "");
 // 섬김이를 정하거나 바꿀 수 있는 단계 — 교육완료 전까지
-const ASSIGNABLE = new Set(["wait_helper", "ready", "learning"]);
+const ASSIGNABLE = new Set(["before", "learning", "class"]);
 // 교구를 정하거나 바꿀 수 있는 단계 — 교육완료(또는 등록완료)한 분부터, 수료번호를 드리기 전까지
-const PARISHABLE = new Set(["wait_parish", "parish", "registered"]);
+const PARISHABLE = new Set(["wait_parish", "parish", "done", "registered"]);
 
 function personHtml(p, d) {
   const sub = [personLine(p), guideLine(p)].filter(Boolean).join(" · ");
@@ -23,7 +23,7 @@ function personHtml(p, d) {
   const acts = [];
   if (d.canPastor && PARISHABLE.has(p.stage) && !p.certNo) acts.push(`<button type="button" class="btn${p.parish ? "" : " primary"}" data-act="parish">${p.parish ? "교구 바꾸기" : "🏠 교구 정하기"}</button>`);
   if (d.canAssign && ASSIGNABLE.has(p.stage)) acts.push(`<button type="button" class="btn" data-act="assign">${p.helperId ? "섬김이 바꾸기" : "섬김이 정하기"}</button>`);
-  if (d.chief && p.stage !== "done") acts.push(`<button type="button" class="btn" data-act="more">더 보기</button>`);
+  if (d.chief && p.stage !== "done" && p.stage !== "registered") acts.push(`<button type="button" class="btn" data-act="more">더 보기</button>`);
   return `<div class="card nf-row" data-id="${esc(p.id)}">
     <div class="nf-row-h"><b>${esc(p.name)}</b> <span class="badge${p.stage === "info" || p.stage === "stopped" ? "" : " ok"}">${esc(stageText(p))}</span></div>
     ${sub ? `<p class="nf-sub">${esc(sub)}</p>` : ""}
@@ -31,7 +31,7 @@ function personHtml(p, d) {
     ${p.phone ? `<p class="nf-sub">${tel(p.phone)}</p>` : ""}
     ${p.helperName ? `<p class="nf-sub">섬김이 <b>${esc(p.helperName)}</b></p>` : ""}
     ${p.parish ? `<p class="nf-sub">편성 교구 <b>${esc(p.parish)}</b></p>` : ""}
-    ${p.stage === "stopped" && p.stopReason ? `<p class="nf-sub">멈춘 까닭: ${esc(p.stopReason)}</p>` : ""}
+    ${p.stage === "stopped" && p.stopReason ? `<p class="nf-sub">중단 까닭: ${esc(p.stopReason)}</p>` : ""}
     ${acts.length ? `<div class="acts">${acts.join("")}</div>` : ""}
   </div>`;
 }
@@ -39,7 +39,7 @@ function personHtml(p, d) {
 export async function render(el, { call }) {
   el.innerHTML = TITLE + `<p class="empty">불러오는 중…</p>`;
   let data = null, q = "", onlyClass = false;
-  const shut = new Set(["done", "info"]);   // 접어 두는 묶음(끝난 분 · 정보만)
+  const shut = new Set(["registered", "info"]);   // 접어 두는 묶음(끝난 분 · 정보만)
 
   const load = async () => {
     const r = await call("nfList", {});
@@ -49,7 +49,7 @@ export async function render(el, { call }) {
   };
   const listHtml = () => {
     const groups = groupByStage(data.people, q, onlyClass);
-    if (!groups.length) return `<p class="empty">${onlyClass ? "통합교육신청한 분이 없어요" : q ? "그 이름의 분이 없어요" : data.scope === "mine" ? "아직 배정된 새가족이 없어요" : "아직 새가족이 없어요 — 「🌱 새가족 카드」에서 넣어 주세요"}</p>`;
+    if (!groups.length) return `<p class="empty">${onlyClass ? "통합교육을 체크한 분이 없어요" : q ? "그 이름의 분이 없어요" : data.scope === "mine" ? "아직 배정된 새가족이 없어요" : "아직 새가족이 없어요 — 「🌱 새가족 카드」에서 넣어 주세요"}</p>`;
     return groups.map((g) => `<details class="nf-group" data-stage="${esc(g.stage)}" ${shut.has(g.stage) && !q && !onlyClass ? "" : "open"}>
       <summary><b>${esc(g.label)}</b> <span class="nf-count">${g.people.length}</span> <small class="muted">${esc(g.hint)}</small></summary>
       ${g.people.map((p) => personHtml(p, data)).join("")}</details>`).join("");
@@ -62,7 +62,7 @@ export async function render(el, { call }) {
     el.innerHTML = TITLE +
       (data.scope === "mine" ? `<p class="be-note">내게 배정된 새가족이에요. 교육 상태는 성경암송 앱 「새가족 → 교육현황」에서 체크해 주세요.</p>` : "") +
       (data.people.length > 8 ? `<label class="field"><span>이름으로 찾기</span><input data-q value="${esc(q)}" autocomplete="off" placeholder="이름"></label>` : "") +
-      `<div class="acts nf-only"><button type="button" class="btn${onlyClass ? " primary" : ""}" data-only aria-pressed="${onlyClass}">통합교육신청한 분만</button></div>` +
+      `<div class="acts nf-only"><button type="button" class="btn${onlyClass ? " primary" : ""}" data-only aria-pressed="${onlyClass}">통합교육 체크한 분만</button></div>` +
       `<div data-list>${listHtml()}</div>`;
   };
   const reload = async () => { if (await load()) draw(); };
@@ -103,8 +103,8 @@ export async function render(el, { call }) {
         toast(r.ok ? (pick ? "섬김이를 정했어요" : "배정을 풀었어요") : failText(r));
       } else if (b.dataset.act === "more") {
         const opts = [];
-        if (p.stage === "stopped") opts.push({ value: "resume", label: "멈춤 풀기", hint: "다시 오셨어요" });
-        else if (p.target) opts.push({ value: "stop", label: "멈춤으로 두기", hint: "이사 · 연락 안 됨 · 다른 교회 등" });
+        if (p.stoppedAt) opts.push({ value: "resume", label: "교육중단 풀기", hint: "다시 오셨어요" });
+        else if (p.target && p.stage !== "stopped") opts.push({ value: "stop", label: "교육중단으로 두기", hint: "이사 · 연락 안 됨 · 다른 교회 등" });
         opts.push(p.target ? { value: "untarget", label: "수료 대상 아님으로", hint: "정보만 남겨요" } : { value: "target", label: "수료 대상으로", hint: "교육을 받고 등록식에 서실 분" });
         opts.push({ value: "delete", label: "이분의 기록 지우기", hint: "본인이 지워 달라고 하셨을 때" });
         const pick = await pickOne({ anchor: b, title: p.name + " 님", options: opts, value: "", wrap: true });
@@ -128,7 +128,7 @@ export async function render(el, { call }) {
           }
         } else if (pick === "stop") {
           const got = await openForm({
-            title: `${p.name} 님 — 멈춤`, okLabel: "멈춤으로 두기",
+            title: `${p.name} 님 — 교육중단`, okLabel: "교육중단으로 두기",
             html: `<label class="field"><span>까닭 <small>(운영팀·목사님만 봐요)</small></span><input data-f="reason" maxlength="120" placeholder="예: 이사 · 연락이 닿지 않음"></label>`,
             onSubmit: async (root) => {
               const x = await send({ stopped: true, reason: root.querySelector('[data-f="reason"]').value.trim() });
@@ -137,7 +137,7 @@ export async function render(el, { call }) {
           });
           if (!got) return;
           done = true;
-          toast(got === "stale" ? nfWord("changed") : "멈춤으로 두었어요");
+          toast(got === "stale" ? nfWord("changed") : "교육중단으로 두었어요");
           return;
         }
         done = true;

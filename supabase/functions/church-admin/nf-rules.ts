@@ -2,7 +2,8 @@
 //   서버(nf-db.ts)와 시험(tests/nf-rules.test.mjs)이 같은 파일을 읽는다 — Deno 전용 API·원격 import 금지 · enum 금지.
 //   ⚠️ 단계는 저장하지 않는다 — stageOf 한 곳이 사실(배정·앱의 교육 체크·교구·수료번호)에서 읽는다.
 //   교육 기록은 성경암송 앱 「새가족 → 교육현황」의 체크가 원본이다(표 nf_app_checks · 친구 2026-12-29).
-//   흐름: 교육완료 → 교구 배정 → 등록식. 통합교육신청(= 목사님 교육)은 표시일 뿐 흐름을 막지 않는다.
+//   흐름(친구): 교육전 → 교육중 → 통합교육 → 교육완료 → 교구배정 → 환영식(등록식) → 등록완료 · 교육중단.
+//   통합교육(= 목사님 교육)을 거치지 않아도 교육완료를 체크할 수 있다. 성경암송 js/nf-check.js nfStatus 와 같은 차례.
 //   ⚠️ 응답 칸 지도(personOut·cardOut)에 member_id·auth_user_id·교인ID 를 싣지 않는다. 섬김이는 nf_helpers.id 와 이름으로만.
 //   ⚠️ 새가족은 아직 교인이 아닌 분이다 — 하는 일(kind)마다 보는 칸이 다르다(§2-2). 칸을 더할 때 personOut 의 갈래를 꼭 지나게.
 import { norm } from "./authz.ts";
@@ -14,15 +15,15 @@ export const NF_BAPTIZED = ["yes", "no", "unknown"] as const;
 export const NF_PEOPLE_MAX = 8;       // 카드 한 장의 사람 수(본인 + 가족)
 export const NF_GUIDES_MAX = 2;       // 인도자 — 종이 카드에 두 줄
 
-export const NF_STAGES = ["info", "stopped", "registered", "done", "parish", "wait_parish", "learning", "ready", "wait_helper"] as const;
+export const NF_STAGES = ["info", "stopped", "registered", "done", "parish", "wait_parish", "class", "learning", "before"] as const;
 export const NF_STAGE_LABEL: Record<string, string> = {
-  info: "정보만", stopped: "멈춤", registered: "등록 완료", done: "등록식 마침", parish: "교구 배정됨", wait_parish: "교구 배정 기다림",
-  learning: "교육진행중", ready: "교육 시작 전", wait_helper: "배정 기다림",
+  info: "정보만", stopped: "교육중단", registered: "등록완료", done: "환영식(등록식)", parish: "교구배정", wait_parish: "교육완료",
+  class: "통합교육", learning: "교육중", before: "교육전",
 };
-// 다음 차례 — 화면이 「누가 할 일인지」를 보인다
+// 다음 차례 — 화면이 「누가 할 일인지」를 보인다(교육전인데 섬김이가 없으면 personOut 이 lead 로 바꾼다)
 export const NF_STAGE_TURN: Record<string, string> = {
-  info: "", stopped: "chief", registered: "chief", done: "", parish: "chief", wait_parish: "pastor",
-  learning: "helper", ready: "helper", wait_helper: "lead",
+  info: "", stopped: "chief", registered: "", done: "helper", parish: "chief", wait_parish: "pastor",
+  class: "helper", learning: "helper", before: "helper",
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,17 +55,20 @@ export type NfPerson = {
   target: boolean; helper_id?: string | null; parish?: string | null; cert_no?: string | null; stopped_at?: string | null;
 };
 // 성경암송 앱의 체크 한 줄(nf_app_checks) — 날짜가 있으면 체크된 것
-export type NfCheck = { learning_on?: string | null; done_on?: string | null; class_on?: string | null; registered_on?: string | null };
-export const hasCheck = (c?: NfCheck | null): boolean => !!(c && (c.learning_on || c.done_on || c.class_on || c.registered_on));
+export type NfCheck = { learning_on?: string | null; done_on?: string | null; class_on?: string | null; registered_on?: string | null; stopped_on?: string | null };
+export const hasCheck = (c?: NfCheck | null): boolean => !!(c && (c.learning_on || c.done_on || c.class_on || c.registered_on || c.stopped_on));
+// 교육중단 — 앱의 체크이거나 어드민에서 중단한 것(nf_people.stopped_at)
+export const isStopped = (p: { stopped_at?: string | null }, c?: NfCheck | null): boolean => !!(p.stopped_at || c?.stopped_on);
 export function stageOf(p: NfPerson, c?: NfCheck | null): string {
   if (!p.target) return "info";
-  if (p.stopped_at) return "stopped";
+  if (isStopped(p, c)) return "stopped";
   if (c?.registered_on) return "registered";
   if (p.cert_no) return "done";
   if (p.parish) return "parish";
   if (c?.done_on) return "wait_parish";
+  if (c?.class_on) return "class";
   if (c?.learning_on) return "learning";
-  return p.helper_id ? "ready" : "wait_helper";
+  return "before";
 }
 
 // ── 누가 무엇을(§2-2) ────────────────────────────────────────────────────
@@ -204,8 +208,8 @@ export function personOut(p: any, v: NfView, extra: any, today: string): Record<
   const stage = stageOf(p, c);
   const base: Record<string, unknown> = {
     id: p.id, cardId: p.card_id, relation: p.relation, name: p.name, target: p.target === true,
-    stage, stageLabel: NF_STAGE_LABEL[stage], turn: NF_STAGE_TURN[stage],
-    checks: { learningOn: c?.learning_on || null, doneOn: c?.done_on || null, classOn: c?.class_on || null, registeredOn: c?.registered_on || null },
+    stage, stageLabel: NF_STAGE_LABEL[stage], turn: stage === "before" && !p.helper_id ? "lead" : NF_STAGE_TURN[stage],
+    checks: { learningOn: c?.learning_on || null, doneOn: c?.done_on || null, classOn: c?.class_on || null, registeredOn: c?.registered_on || null, stoppedOn: c?.stopped_on || null },
     helperId: p.helper_id || null, helperName: extra?.helperName || "",
     guides: (extra?.guides || []).map((g: any) => ({ name: g.name, mok: g.mok || "" })),
     regDate: extra?.card?.reg_date || null,

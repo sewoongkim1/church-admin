@@ -12,11 +12,11 @@ export const KIND_OPTIONS = [
 export const SERVICES = ["1부", "2부", "3부", "찬양", "수요", "그 밖"];
 export const BAPTIZED_LABEL = { yes: "받음", no: "안 받음", unknown: "모름" };
 // 현황 화면의 묶음 차례 — 누군가 할 일이 있는 단계가 위로
-export const STAGE_ORDER = ["wait_helper", "ready", "learning", "wait_parish", "parish", "registered", "stopped", "done", "info"];
+export const STAGE_ORDER = ["before", "learning", "class", "wait_parish", "parish", "done", "registered", "stopped", "info"];
 export const STAGE_HINT = {
-  wait_helper: "정착팀 총무가 섬김이를 정해 주세요", ready: "섬김이가 앱에서 「교육진행중」을 체크하면 올라가요", learning: "섬김이 교육 중",
-  wait_parish: "교구를 정할 차례예요", parish: "등록식을 기다려요", registered: "앱에서 「등록완료」를 체크한 분",
-  stopped: "멈춘 분", done: "등록식을 마친 분", info: "수료 대상이 아닌 분(정보만)",
+  before: "섬김이를 정하고, 앱에서 「교육중」을 체크해요", learning: "섬김이 교육 중", class: "통합교육(목사님 교육)",
+  wait_parish: "교구를 정할 차례예요", parish: "환영식을 기다려요", done: "앱에서 「등록완료」를 체크해 주세요",
+  registered: "등록을 마친 분", stopped: "교육을 멈춘 분", info: "수료 대상이 아닌 분(정보만)",
 };
 
 const WORDS = {
@@ -38,7 +38,7 @@ const WORDS = {
   changed: "그사이 다른 분이 고쳤어요 — 새로 불러올게요",
   "has-progress": "섬김이가 배정됐거나 교육 체크가 있는 분은 카드에서 뺄 수 없어요",
   "not-target": "수료 대상이 아닌 분이에요",
-  stopped: "멈춘 분이에요 — 먼저 「멈춤 풀기」를 해 주세요",
+  stopped: "교육중단한 분이에요 — 먼저 중단을 풀어 주세요",
   resting: "쉬는 중인 섬김이예요",
   "helper-taken": "그 섬김이 줄은 다른 계정과 이어져 있어요",
   "no-kind": "하는 일을 하나 이상 골라 주세요",
@@ -137,12 +137,12 @@ export function personLine(p) {
 export const guideLine = (p) => ((p.guides || []).length ? "인도 " + p.guides.map((g) => (g.mok ? `${g.name}(${g.mok})` : g.name)).join(", ") : "");
 export const stageText = (p) => p.stageLabel || "";
 
-// 앱에서 체크한 것 — 「교육완료 10.12 · 통합교육신청 10.09」
-const CHECK_NAMES = [["learningOn", "교육진행중"], ["doneOn", "교육완료"], ["classOn", "통합교육신청"], ["registeredOn", "등록완료"]];
+// 앱에서 체크한 것 — 「통합교육 10.09 · 교육완료 10.12」
+const CHECK_NAMES = [["learningOn", "교육중"], ["classOn", "통합교육"], ["doneOn", "교육완료"], ["registeredOn", "등록완료"], ["stoppedOn", "교육중단"]];
 export const checkLine = (p) => CHECK_NAMES.filter(([k]) => p.checks?.[k])
   .map(([k, name]) => `${name} ${p.checks[k].slice(5, 7)}.${p.checks[k].slice(8, 10)}`).join(" · ");
 
-// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 이름 찾기(q) · onlyClass = 통합교육신청한 분만
+// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 이름 찾기(q) · onlyClass = 통합교육을 체크한 분만
 export function groupByStage(people, q = "", onlyClass = false) {
   const k = String(q || "").trim();
   const list = (people || []).filter((p) => (!k || String(p.name || "").includes(k)) && (!onlyClass || !!p.checks?.classOn));
