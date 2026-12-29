@@ -2,8 +2,8 @@
 //   서버(nf-db.ts)와 시험(tests/nf-rules.test.mjs)이 같은 파일을 읽는다 — Deno 전용 API·원격 import 금지 · enum 금지.
 //   ⚠️ 단계는 저장하지 않는다 — stageOf 한 곳이 사실(배정·앱의 교육 체크·교구·수료번호)에서 읽는다.
 //   교육 기록은 성경암송 앱 「새가족 → 교육현황」의 체크가 원본이다(표 nf_app_checks · 친구 2026-12-29).
-//   흐름(친구): 교육전 → 교육중 → 통합교육 → 교육완료 → 교구배정 → 환영식(등록식) → 등록완료 · 교육중단.
-//   통합교육(= 목사님 교육)을 거치지 않아도 교육완료를 체크할 수 있다. 성경암송 js/nf-check.js nfStatus 와 같은 차례.
+//   상태(친구): 교육전 · 교육중 · 통합교육 · 수료완료 · 교육중단. 교구 배정 · 환영식(수료번호)은 상태가 아니라 처리 항목이다.
+//   성경암송 js/nf-check.js nfStatus 와 같은 차례.
 //   ⚠️ 응답 칸 지도(personOut·cardOut)에 member_id·auth_user_id·교인ID 를 싣지 않는다. 섬김이는 nf_helpers.id 와 이름으로만.
 //   ⚠️ 새가족은 아직 교인이 아닌 분이다 — 하는 일(kind)마다 보는 칸이 다르다(§2-2). 칸을 더할 때 personOut 의 갈래를 꼭 지나게.
 import { norm } from "./authz.ts";
@@ -15,16 +15,12 @@ export const NF_BAPTIZED = ["yes", "no", "unknown"] as const;
 export const NF_PEOPLE_MAX = 8;       // 카드 한 장의 사람 수(본인 + 가족)
 export const NF_GUIDES_MAX = 2;       // 인도자 — 종이 카드에 두 줄
 
-export const NF_STAGES = ["info", "stopped", "registered", "done", "parish", "wait_parish", "class", "learning", "before"] as const;
+export const NF_STAGES = ["info", "stopped", "complete", "class", "learning", "before"] as const;
 export const NF_STAGE_LABEL: Record<string, string> = {
-  info: "정보만", stopped: "교육중단", registered: "등록완료", done: "환영식(등록식)", parish: "교구배정", wait_parish: "교육완료",
-  class: "통합교육", learning: "교육중", before: "교육전",
+  info: "정보만", stopped: "교육중단", complete: "수료완료", class: "통합교육", learning: "교육중", before: "교육전",
 };
 // 다음 차례 — 화면이 「누가 할 일인지」를 보인다(교육전인데 섬김이가 없으면 personOut 이 lead 로 바꾼다)
-export const NF_STAGE_TURN: Record<string, string> = {
-  info: "", stopped: "chief", registered: "", done: "helper", parish: "chief", wait_parish: "pastor",
-  class: "helper", learning: "helper", before: "helper",
-};
+export const NF_STAGE_TURN: Record<string, string> = { info: "", stopped: "chief", complete: "pastor", class: "helper", learning: "helper", before: "helper" };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 이름·소속에 못 쓰는 글자(postgrest .in() 이 이스케이프하지 않는다 — CLAUDE.md 함정)
@@ -59,13 +55,12 @@ export type NfCheck = { learning_on?: string | null; done_on?: string | null; cl
 export const hasCheck = (c?: NfCheck | null): boolean => !!(c && (c.learning_on || c.done_on || c.class_on || c.registered_on || c.stopped_on));
 // 교육중단 — 앱의 체크이거나 어드민에서 중단한 것(nf_people.stopped_at)
 export const isStopped = (p: { stopped_at?: string | null }, c?: NfCheck | null): boolean => !!(p.stopped_at || c?.stopped_on);
+// 수료완료한 날 — 예전에 따로 있던 「등록완료」(registered_on) 줄도 수료완료로 본다
+export const completedOn = (c?: NfCheck | null): string => String(c?.done_on || c?.registered_on || "");
 export function stageOf(p: NfPerson, c?: NfCheck | null): string {
   if (!p.target) return "info";
   if (isStopped(p, c)) return "stopped";
-  if (c?.registered_on) return "registered";
-  if (p.cert_no) return "done";
-  if (p.parish) return "parish";
-  if (c?.done_on) return "wait_parish";
+  if (completedOn(c) || p.cert_no) return "complete";
   if (c?.class_on) return "class";
   if (c?.learning_on) return "learning";
   return "before";
@@ -181,11 +176,11 @@ export function dupKey(name: unknown, phone: unknown): string {
   return n && d.length >= 4 ? `${n}|${d.slice(-4)}` : "";
 }
 
-// ── 교구 배정 — 교육완료(또는 등록완료)를 체크한 분부터 · 수료번호를 드린 뒤에는 못 바꾼다 ──────────────
+// ── 교구 배정 — 수료완료를 체크한 분부터 · 수료번호를 드린 뒤에는 못 바꾼다 ──────────────
 export function parishGate(p: NfPerson, c?: NfCheck | null): string | null {
   if (p.cert_no) return "confirmed";
   if (!p.target) return "not-target";
-  return p.parish || c?.done_on || c?.registered_on ? null : "not-ready";
+  return p.parish || completedOn(c) ? null : "not-ready";
 }
 
 // ── 등록식(§4) ───────────────────────────────────────────────────────────
@@ -209,7 +204,7 @@ export function personOut(p: any, v: NfView, extra: any, today: string): Record<
   const base: Record<string, unknown> = {
     id: p.id, cardId: p.card_id, relation: p.relation, name: p.name, target: p.target === true,
     stage, stageLabel: NF_STAGE_LABEL[stage], turn: stage === "before" && !p.helper_id ? "lead" : NF_STAGE_TURN[stage],
-    checks: { learningOn: c?.learning_on || null, doneOn: c?.done_on || null, classOn: c?.class_on || null, registeredOn: c?.registered_on || null, stoppedOn: c?.stopped_on || null },
+    checks: { learningOn: c?.learning_on || null, doneOn: completedOn(c) || null, classOn: c?.class_on || null, stoppedOn: c?.stopped_on || null },
     helperId: p.helper_id || null, helperName: extra?.helperName || "",
     guides: (extra?.guides || []).map((g: any) => ({ name: g.name, mok: g.mok || "" })),
     regDate: extra?.card?.reg_date || null,
@@ -229,15 +224,15 @@ export function personOut(p: any, v: NfView, extra: any, today: string): Record<
 }
 
 // ── 통계(§1 「세는 기준 날짜를 고른다」 · 친구 2026-10-07 — 보는 기준이 그때그때 다르다) ───────────────
-// 기준 넷: registered = 앱에서 등록완료를 체크한 날(기본 · 친구 2026-12-29) · card = 카드를 쓴 날 · parish = 교구가 배정된 날 · ceremony = 등록식 날.
+// 기준 넷: registered = 앱에서 수료완료를 체크한 날(기본 · 친구 2026-12-29) · card = 카드를 쓴 날 · parish = 교구가 배정된 날 · ceremony = 등록식 날.
 //   「오신 분」·「수료 대상」은 늘 카드를 쓴 날로 센다. 「등록」만 기준을 따른다:
-//     registered → 등록완료를 체크한 분을 **체크한 날**에
-//     card       → 등록완료를 체크한 분을 **카드를 쓴 날**에(그해 오신 분 가운데 몇 분이 등록까지 가셨나)
+//     registered → 수료완료를 체크한 분을 **체크한 날**에
+//     card       → 수료완료를 체크한 분을 **카드를 쓴 날**에(그해 오신 분 가운데 몇 분이 등록까지 가셨나)
 //     parish     → 교구를 배정한 분을 **교구가 배정된 날**에
 //     ceremony   → 수료번호를 받은 분을 **등록식 날**에
 // ⚠️ 응답은 숫자와 교구·섬김이 이름뿐이다 — 새가족의 이름·전화·번호를 싣지 않는다.
 export const NF_BASES = ["registered", "card", "parish", "ceremony"] as const;
-export const NF_BASIS_LABEL: Record<string, string> = { registered: "등록완료를 체크한 날", card: "카드를 쓴 날", parish: "교구가 배정된 날", ceremony: "등록식 날" };
+export const NF_BASIS_LABEL: Record<string, string> = { registered: "수료완료를 체크한 날", card: "카드를 쓴 날", parish: "교구가 배정된 날", ceremony: "등록식 날" };
 // timestamptz → 한국 날짜
 export const kstDay = (iso: string | null | undefined): string => {
   if (!iso) return "";
@@ -271,7 +266,7 @@ export function buildStats(d: StatIn, basis: string, year: number) {
     const card = d.cards.get(String(p.card_id));
     const reg = String(card?.reg_date || "");
     const ck = d.checks.get(String(p.id));
-    const regOn = String(ck?.registered_on || "");
+    const regOn = completedOn(ck);
     const st = stageOf(p, ck);
     stages[st] = (stages[st] ?? 0) + 1;
     if (reg) {

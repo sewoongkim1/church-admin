@@ -12,11 +12,10 @@ export const KIND_OPTIONS = [
 export const SERVICES = ["1부", "2부", "3부", "찬양", "수요", "그 밖"];
 export const BAPTIZED_LABEL = { yes: "받음", no: "안 받음", unknown: "모름" };
 // 현황 화면의 묶음 차례 — 누군가 할 일이 있는 단계가 위로
-export const STAGE_ORDER = ["before", "learning", "class", "wait_parish", "parish", "done", "registered", "stopped", "info"];
+export const STAGE_ORDER = ["before", "learning", "class", "complete", "stopped", "info"];
 export const STAGE_HINT = {
   before: "섬김이를 정하고, 앱에서 「교육중」을 체크해요", learning: "섬김이 교육 중", class: "통합교육(목사님 교육)",
-  wait_parish: "교구를 정할 차례예요", parish: "환영식을 기다려요", done: "앱에서 「등록완료」를 체크해 주세요",
-  registered: "등록을 마친 분", stopped: "교육을 멈춘 분", info: "수료 대상이 아닌 분(정보만)",
+  complete: "교구를 정하고 환영식에 모셔요", stopped: "교육을 멈춘 분", info: "수료 대상이 아닌 분(정보만)",
 };
 
 const WORDS = {
@@ -53,8 +52,8 @@ const WORDS = {
   already: "이미 확정한 등록식이에요 — 새로 불러와 주세요",
   empty: "참석으로 표시한 분이 없어요",
   "bad-input": "잘못된 요청이에요 — 새로 불러와 주세요",
-  "not-ready": "교육완료를 체크한 분부터 교구를 정할 수 있어요",
-  finished: "교육을 마친 분은 섬김이를 바꿀 수 없어요",
+  "not-ready": "수료완료를 체크한 분부터 교구를 정할 수 있어요",
+  finished: "수료완료한 분은 섬김이를 바꿀 수 없어요",
   "has-checks": "교육 체크가 있는 분이에요",
   "bad-parish": "교구를 목록에서 골라 주세요 (예: 믿음-35)",
 };
@@ -137,17 +136,19 @@ export function personLine(p) {
 export const guideLine = (p) => ((p.guides || []).length ? "인도 " + p.guides.map((g) => (g.mok ? `${g.name}(${g.mok})` : g.name)).join(", ") : "");
 export const stageText = (p) => p.stageLabel || "";
 
-// 앱에서 체크한 것 — 「통합교육 10.09 · 교육완료 10.12」
-const CHECK_NAMES = [["learningOn", "교육중"], ["classOn", "통합교육"], ["doneOn", "교육완료"], ["registeredOn", "등록완료"], ["stoppedOn", "교육중단"]];
+// 앱에서 체크한 것 — 「통합교육 10.09 · 수료완료 10.12」
+const CHECK_NAMES = [["learningOn", "교육중"], ["classOn", "통합교육"], ["doneOn", "수료완료"], ["stoppedOn", "교육중단"]];
 export const checkLine = (p) => CHECK_NAMES.filter(([k]) => p.checks?.[k])
   .map(([k, name]) => `${name} ${p.checks[k].slice(5, 7)}.${p.checks[k].slice(8, 10)}`).join(" · ");
 
-// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 이름 찾기(q) · onlyClass = 통합교육을 체크한 분만
-export function groupByStage(people, q = "", onlyClass = false) {
+// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 이름 찾기(q) · 수료완료는 교구를 정할 분 → 환영식 기다리는 분 → 마친 분
+const waitRank = (p) => (p.certNo ? 2 : p.parish ? 1 : 0);
+export function groupByStage(people, q = "") {
   const k = String(q || "").trim();
-  const list = (people || []).filter((p) => (!k || String(p.name || "").includes(k)) && (!onlyClass || !!p.checks?.classOn));
+  const list = (people || []).filter((p) => !k || String(p.name || "").includes(k));
   return STAGE_ORDER.map((stage) => {
     const ps = list.filter((p) => p.stage === stage);
+    if (stage === "complete") ps.sort((a, b) => waitRank(a) - waitRank(b));
     return { stage, label: ps[0]?.stageLabel || stage, hint: STAGE_HINT[stage] || "", people: ps };
   }).filter((g) => g.people.length);
 }
@@ -203,13 +204,13 @@ export function confirmText({ count, away, nextNo }) {
 // ── 통계 ─────────────────────────────────────────────────────────────────
 // 「등록」을 세는 기준 날짜 — 서버 nf-rules.ts NF_BASES 와 같은 값(시험이 본다)
 export const BASIS_OPTIONS = [
-  { value: "registered", label: "등록완료를 체크한 날", hint: "그해에 앱에서 등록완료를 체크한 분" },
-  { value: "card", label: "카드를 쓴 날", hint: "그해에 오신 분 가운데 몇 분이 등록완료까지 가셨는지" },
+  { value: "registered", label: "수료완료를 체크한 날", hint: "그해에 앱에서 수료완료를 체크한 분" },
+  { value: "card", label: "카드를 쓴 날", hint: "그해에 오신 분 가운데 몇 분이 수료완료까지 가셨는지" },
   { value: "parish", label: "교구가 배정된 날", hint: "그해에 교구를 배정한 분" },
   { value: "ceremony", label: "등록식 날", hint: "그해 등록식에서 수료번호를 받은 분" },
 ];
 // 표의 「등록」 칸 이름 — 기준에 따라
-export const DONE_LABEL = { registered: "등록완료", card: "등록완료", parish: "교구 배정", ceremony: "등록식" };
+export const DONE_LABEL = { registered: "수료완료", card: "수료완료", parish: "교구 배정", ceremony: "등록식" };
 // 「63%」 — 수료 대상이 없으면 빈칸
 export const rateText = (done, target) => (target > 0 ? `${Math.round((done / target) * 100)}%` : "");
 // 해 고르기 — 숫자가 있는 해 + 지금 보는 해 + 올해 · 늦은 해부터

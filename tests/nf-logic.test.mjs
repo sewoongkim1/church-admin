@@ -90,17 +90,18 @@ test("명단의 글 — 둘째 줄·인도자·단계", () => {
   assert.equal(stageText({ stage: "wait_helper", stageLabel: "배정 기다림" }), "배정 기다림");
 });
 
-test("groupByStage — 흐름 차례 · 이름 찾기 · 통합교육 체크한 분만", () => {
+test("groupByStage — 흐름 차례 · 이름 찾기 · 수료완료는 교구를 정할 분이 위로", () => {
   const people = [
     { id: 1, name: "가나", stage: "info", stageLabel: "정보만" },
-    { id: 2, name: "다라", stage: "learning", stageLabel: "교육중" },
-    { id: 3, name: "마바", stage: "class", stageLabel: "통합교육", checks: { classOn: "2026-10-08" } },
-    { id: 4, name: "사아", stage: "before", stageLabel: "교육전" },
+    { id: 2, name: "다라", stage: "complete", stageLabel: "수료완료", parish: "믿음-35", certNo: "26-201" },
+    { id: 3, name: "마바", stage: "complete", stageLabel: "수료완료", parish: "" },
+    { id: 4, name: "사아", stage: "complete", stageLabel: "수료완료", parish: "소망-07" },
+    { id: 5, name: "자차", stage: "before", stageLabel: "교육전" },
   ];
   const g = groupByStage(people);
-  assert.deepEqual(g.map((x) => x.stage), ["before", "learning", "class", "info"]);
+  assert.deepEqual(g.map((x) => x.stage), ["before", "complete", "info"]);
+  assert.deepEqual(g[1].people.map((p) => p.id), [3, 4, 2]);
   assert.deepEqual(groupByStage(people, "마").map((x) => x.people.length), [1]);
-  assert.deepEqual(groupByStage(people, "", true).flatMap((x) => x.people.map((p) => p.id)), [3]);
   assert.deepEqual(groupByStage([], ""), []);
 });
 
@@ -132,8 +133,7 @@ test("shrinkSize — 긴 변 1600", () => {
 });
 
 test("checkLine — 앱에서 체크한 것과 날짜", () => {
-  assert.equal(checkLine({ checks: { learningOn: null, doneOn: "2026-10-12", classOn: "2026-10-09", registeredOn: "2026-11-01" } }),
-    "통합교육 10.09 · 교육완료 10.12 · 등록완료 11.01");
+  assert.equal(checkLine({ checks: { learningOn: null, doneOn: "2026-10-12", classOn: "2026-10-09" } }), "통합교육 10.09 · 수료완료 10.12");
   assert.equal(checkLine({ checks: { learningOn: "2026-10-04", stoppedOn: "2026-10-20" } }), "교육중 10.04 · 교육중단 10.20");
   assert.equal(checkLine({}), "");
 });

@@ -10,8 +10,7 @@ import { nfWord, BASIS_OPTIONS, DONE_LABEL, rateText, statsSheet, yearOptions, S
 
 const TITLE = `<h2 class="page-title">📊 새가족 통계</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
-const STAGE_NAME = { before: "교육전", learning: "교육중", class: "통합교육", wait_parish: "교육완료", parish: "교구배정",
-  done: "환영식(등록식)", registered: "등록완료", stopped: "교육중단", info: "정보만" };
+const STAGE_NAME = { before: "교육전", learning: "교육중", class: "통합교육", complete: "수료완료", stopped: "교육중단", info: "정보만" };
 
 const table = (head, rows, cls = "") => `<div class="nf-tw"><table class="nf-t ${cls}"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
   <tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ` class="n"` : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -49,7 +48,7 @@ export async function render(el, { call }) {
       ${stageRows.length ? table(["단계", "분"], stageRows, "narrow") : `<p class="empty">아직 새가족이 없어요</p>`}
       ${d.byParish.length ? `<h3 class="nf-h3">${esc(String(d.year))}년 편성 교구 <small class="muted">(${esc(done)} 기준)</small></h3>${table(["교구", "분"], d.byParish.map((x) => [x.name, x.n]), "narrow")}` : ""}
       ${d.byGuide.length ? `<h3 class="nf-h3">${esc(String(d.year))}년 전도 교구 <small class="muted">(그해 오신 수료 대상 · 인도자가 두 분이면 반씩)</small></h3>${table(["교구", "분"], d.byGuide.map((x) => [x.name, x.n]), "narrow")}` : ""}
-      ${d.helpers.length ? `<h3 class="nf-h3">섬김이마다 <small class="muted">(지금까지 모두)</small></h3>${table(["섬김이", "맡은 분", "등록완료"], d.helpers.map((h) => [h.name, h.assigned, h.done]))}` : ""}`;
+      ${d.helpers.length ? `<h3 class="nf-h3">섬김이마다 <small class="muted">(지금까지 모두)</small></h3>${table(["섬김이", "맡은 분", "수료완료"], d.helpers.map((h) => [h.name, h.assigned, h.done]))}` : ""}`;
   };
 
   if (!(await load())) return;

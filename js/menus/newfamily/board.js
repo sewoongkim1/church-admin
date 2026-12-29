@@ -1,7 +1,7 @@
 // 👣 새가족 현황 — 한 분마다 지금 몇째 걸음인지 · 섬김이 배정 · 교구 배정(새가족 · 2026-10-07 · 설계 v2 §3·§6)
 //   서버: nfList(하는 일에 따라 칸이 다르다) · nfAssign(운영팀·정착팀 총무) · nfPersonSet(운영팀 — 수료 대상·교육중단) · nfParishSet(목사님·운영팀).
 //   섬김이에게는 자기에게 배정된 분만 온다(이름·전화·인도자·체크). 규칙·말은 nf-logic.js(시험).
-//   교육 상태는 성경암송 앱 「새가족 → 교육현황」의 체크를 보여 주기만 한다(친구 2026-12-29). 흐름: 교육전 → 교육중 → 통합교육 → 교육완료 → 교구배정 → 환영식 → 등록완료 · 교육중단.
+//   교육 상태는 성경암송 앱 「새가족 → 교육현황」의 체크를 보여 주기만 한다(친구 2026-12-29). 상태: 교육전 · 교육중 · 통합교육 · 수료완료 · 교육중단. 교구 배정 · 환영식은 수료완료 뒤의 처리.
 // ⚠️ 서버 글자는 모두 esc. 전화는 눌러서 걸리게(숫자만 tel: 로).
 import { esc, toast, busy, dialog, errorText } from "../../core/ui.js";
 import { openForm } from "../../core/modal.js";
@@ -12,18 +12,16 @@ import { pickParish } from "./parish.js";
 const TITLE = `<h2 class="page-title">👣 새가족 현황</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
 const tel = (p) => (p ? `<a class="nf-tel" href="tel:${esc(p.replace(/\D/g, ""))}">${esc(p)}</a>` : "");
-// 섬김이를 정하거나 바꿀 수 있는 단계 — 교육완료 전까지
+// 섬김이를 정하거나 바꿀 수 있는 단계 — 수료완료 전까지 · 교구는 수료완료한 분부터 수료번호를 드리기 전까지
 const ASSIGNABLE = new Set(["before", "learning", "class"]);
-// 교구를 정하거나 바꿀 수 있는 단계 — 교육완료(또는 등록완료)한 분부터, 수료번호를 드리기 전까지
-const PARISHABLE = new Set(["wait_parish", "parish", "done", "registered"]);
 
 function personHtml(p, d) {
   const sub = [personLine(p), guideLine(p)].filter(Boolean).join(" · ");
   const checks = checkLine(p);
   const acts = [];
-  if (d.canPastor && PARISHABLE.has(p.stage) && !p.certNo) acts.push(`<button type="button" class="btn${p.parish ? "" : " primary"}" data-act="parish">${p.parish ? "교구 바꾸기" : "🏠 교구 정하기"}</button>`);
+  if (d.canPastor && p.stage === "complete" && !p.certNo) acts.push(`<button type="button" class="btn${p.parish ? "" : " primary"}" data-act="parish">${p.parish ? "교구 바꾸기" : "🏠 교구 정하기"}</button>`);
   if (d.canAssign && ASSIGNABLE.has(p.stage)) acts.push(`<button type="button" class="btn" data-act="assign">${p.helperId ? "섬김이 바꾸기" : "섬김이 정하기"}</button>`);
-  if (d.chief && p.stage !== "done" && p.stage !== "registered") acts.push(`<button type="button" class="btn" data-act="more">더 보기</button>`);
+  if (d.chief && !p.certNo) acts.push(`<button type="button" class="btn" data-act="more">더 보기</button>`);
   return `<div class="card nf-row" data-id="${esc(p.id)}">
     <div class="nf-row-h"><b>${esc(p.name)}</b> <span class="badge${p.stage === "info" || p.stage === "stopped" ? "" : " ok"}">${esc(stageText(p))}</span></div>
     ${sub ? `<p class="nf-sub">${esc(sub)}</p>` : ""}
@@ -31,6 +29,7 @@ function personHtml(p, d) {
     ${p.phone ? `<p class="nf-sub">${tel(p.phone)}</p>` : ""}
     ${p.helperName ? `<p class="nf-sub">섬김이 <b>${esc(p.helperName)}</b></p>` : ""}
     ${p.parish ? `<p class="nf-sub">편성 교구 <b>${esc(p.parish)}</b></p>` : ""}
+    ${p.certNo ? `<p class="nf-sub">환영식 마침 · 수료번호 <b>${esc(p.certNo)}</b></p>` : ""}
     ${p.stage === "stopped" && p.stopReason ? `<p class="nf-sub">중단 까닭: ${esc(p.stopReason)}</p>` : ""}
     ${acts.length ? `<div class="acts">${acts.join("")}</div>` : ""}
   </div>`;
@@ -38,8 +37,8 @@ function personHtml(p, d) {
 
 export async function render(el, { call }) {
   el.innerHTML = TITLE + `<p class="empty">불러오는 중…</p>`;
-  let data = null, q = "", onlyClass = false;
-  const shut = new Set(["registered", "info"]);   // 접어 두는 묶음(끝난 분 · 정보만)
+  let data = null, q = "";
+  const shut = new Set(["info"]);   // 접어 두는 묶음(정보만)
 
   const load = async () => {
     const r = await call("nfList", {});
@@ -48,9 +47,9 @@ export async function render(el, { call }) {
     return true;
   };
   const listHtml = () => {
-    const groups = groupByStage(data.people, q, onlyClass);
-    if (!groups.length) return `<p class="empty">${onlyClass ? "통합교육을 체크한 분이 없어요" : q ? "그 이름의 분이 없어요" : data.scope === "mine" ? "아직 배정된 새가족이 없어요" : "아직 새가족이 없어요 — 「🌱 새가족 카드」에서 넣어 주세요"}</p>`;
-    return groups.map((g) => `<details class="nf-group" data-stage="${esc(g.stage)}" ${shut.has(g.stage) && !q && !onlyClass ? "" : "open"}>
+    const groups = groupByStage(data.people, q);
+    if (!groups.length) return `<p class="empty">${q ? "그 이름의 분이 없어요" : data.scope === "mine" ? "아직 배정된 새가족이 없어요" : "아직 새가족이 없어요 — 「🌱 새가족 카드」에서 넣어 주세요"}</p>`;
+    return groups.map((g) => `<details class="nf-group" data-stage="${esc(g.stage)}" ${shut.has(g.stage) && !q ? "" : "open"}>
       <summary><b>${esc(g.label)}</b> <span class="nf-count">${g.people.length}</span> <small class="muted">${esc(g.hint)}</small></summary>
       ${g.people.map((p) => personHtml(p, data)).join("")}</details>`).join("");
   };
@@ -62,7 +61,6 @@ export async function render(el, { call }) {
     el.innerHTML = TITLE +
       (data.scope === "mine" ? `<p class="be-note">내게 배정된 새가족이에요. 교육 상태는 성경암송 앱 「새가족 → 교육현황」에서 체크해 주세요.</p>` : "") +
       (data.people.length > 8 ? `<label class="field"><span>이름으로 찾기</span><input data-q value="${esc(q)}" autocomplete="off" placeholder="이름"></label>` : "") +
-      `<div class="acts nf-only"><button type="button" class="btn${onlyClass ? " primary" : ""}" data-only aria-pressed="${onlyClass}">통합교육 체크한 분만</button></div>` +
       `<div data-list>${listHtml()}</div>`;
   };
   const reload = async () => { if (await load()) draw(); };
@@ -82,7 +80,6 @@ export async function render(el, { call }) {
 
   const open = new Set();
   el.addEventListener("click", async (e) => {
-    if (e.target.closest("button[data-only]")) { onlyClass = !onlyClass; draw(); return; }
     const b = e.target.closest("button[data-act]");
     if (!b) return;
     const id = b.closest("[data-id]")?.dataset.id || "";

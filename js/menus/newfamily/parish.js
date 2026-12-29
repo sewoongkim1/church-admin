@@ -1,4 +1,4 @@
-// 🏠 교구 정하기 — 새가족 목사님·운영팀(서버 nfParishList·nfParishSet). 교육완료한 분부터(친구 2026-12-29).
+// 🏠 교구 정하기 — 새가족 목사님·운영팀(서버 nfParishList·nfParishSet). 수료완료한 분부터(친구 2026-12-29).
 //   교육 기록·보고서 창은 없다 — 교육은 성경암송 앱 「새가족 → 교육현황」의 체크가 원본이다.
 import { esc, toast, errorText } from "../../core/ui.js";
 import { openForm } from "../../core/modal.js";

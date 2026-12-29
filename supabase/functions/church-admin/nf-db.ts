@@ -8,7 +8,7 @@
 //    새가족 칸은 personOut 이 하는 일에 따라 고른다 — 여기서 줄을 통째로 돌려주지 않는다.
 // ⚠️ 기록(audit) detail 에 새가족의 이름·전화를 싣지 않는다(줄 id·수만). 담당자 이름은 다른 메뉴와 같이 실린다(nf.staff).
 // ⚠️ 승인(nfStaffApprove): 대기 중인 분을 active 로 만들며 **nfteam 하나만** 준다 — 역할 이름을 몸통에서 받지 않는다(친구 2026-10-07 판단 A).
-import { canAssign, canCardRead, canCardWrite, canPastor, certNo, checkCard, checkKinds, dupKey, hasCheck, isDate, isStopped,
+import { canAssign, canCardRead, canCardWrite, canPastor, certNo, checkCard, checkKinds, completedOn, dupKey, hasCheck, isDate, isStopped,
   kstDate, listScope, NF_BAD, NF_BASES, NF_KINDS, buildStats, parishGate, personOut, stageOf, type NfView } from "./nf-rules.ts";
 import { norm } from "./authz.ts";
 
@@ -561,7 +561,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
     if (!p.target) return { ok: false, error: "not-target" };
     const done = await checkOf(id);
     if (isStopped(p, done)) return { ok: false, error: "stopped" };
-    if (p.cert_no || done?.done_on || done?.registered_on) return { ok: false, error: "finished" };
+    if (p.cert_no || completedOn(done)) return { ok: false, error: "finished" };
     if (helperId) {
       const { data: h, error } = await db.from("nf_helpers").select("id,resting").eq("id", helperId).maybeSingle();
       if (error) throw error;
@@ -607,7 +607,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
     return { ok: true, list: await mokList() };
   }
 
-  // 교구 배정 — 교육완료(또는 등록완료)를 체크한 분부터 · 등록식에서 수료번호를 드리기 전까지 바꿀 수 있다.
+  // 교구 배정 — 수료완료를 체크한 분부터 · 등록식에서 수료번호를 드리기 전까지 바꿀 수 있다.
   //   목록(교인명부의 목장)에 있는 글자만 받는다. 명부가 없는 DB(목록이 빔)에서는 「교구-목장」 꼴이면 받는다.
   async function nfParishSet(ctx: any, b: any) {
     const v = await viewOf(ctx);
@@ -675,7 +675,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
       candidates: people.filter((p: any) => open(p) && p.parish && !p.ceremony_id)
         .map((p: any) => ({ ...row(p), parishAt: p.parish_at, waitNote: p.wait_note || "", updatedAt: p.updated_at })),
       // 교구 배정을 기다리는 분 — 담을 수 없다(보이기만 · 등록식 전에 목사님께 여쭐 수 있게)
-      waiting: people.filter((p: any) => stageOf(p, checks.get(String(p.id))) === "wait_parish").map(row),
+      waiting: people.filter((p: any) => open(p) && !p.parish && completedOn(checks.get(String(p.id)))).map(row),
     };
   }
 

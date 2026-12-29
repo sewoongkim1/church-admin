@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stageOf, checkCard, parishGate, phoneOf, dupKey, certNo, ageBand, personOut, checkKinds, listScope, canCardRead, canCardWrite, canAssign, canPastor,
-  canSeePerson, hasCheck, isStopped, NF_STAGES, NF_STAGE_LABEL, NF_STAGE_TURN, buildStats, kstDay, parishGroup, NF_BASES, NF_BASIS_LABEL }
+  canSeePerson, hasCheck, isStopped, completedOn, NF_STAGES, NF_STAGE_LABEL, NF_STAGE_TURN, buildStats, kstDay, parishGroup, NF_BASES, NF_BASIS_LABEL }
   from "../supabase/functions/church-admin/nf-rules.ts";
 
 const TODAY = "2026-10-11";
@@ -12,21 +12,25 @@ const card = (over = {}) => ({
   ...over,
 });
 
-test("stageOf — 교육전 → 교육중 → 통합교육 → 교육완료 → 교구배정 → 환영식 → 등록완료 · 교육중단", () => {
+test("stageOf — 교육전 · 교육중 · 통합교육 · 수료완료 · 교육중단 (교구·환영식은 상태가 아니다)", () => {
   const p = { target: true, helper_id: "h" };
   assert.equal(stageOf({ target: false, helper_id: "h", parish: "믿음-35" }, { done_on: "d" }), "info");
-  assert.equal(stageOf({ target: true }), "before");                    // 섬김이 배정 전도 교육전
+  assert.equal(stageOf({ target: true }), "before");
   assert.equal(stageOf(p), "before");
   assert.equal(stageOf(p, { learning_on: "d" }), "learning");
   assert.equal(stageOf(p, { learning_on: "d", class_on: "d" }), "class");
-  assert.equal(stageOf(p, { class_on: "d", done_on: "d" }), "wait_parish");
-  assert.equal(stageOf({ ...p, parish: "믿음-35" }, { done_on: "d" }), "parish");
-  assert.equal(stageOf({ ...p, parish: "믿음-35", cert_no: "26-201" }, { done_on: "d" }), "done");
-  assert.equal(stageOf({ ...p, parish: "믿음-35", cert_no: "26-201" }, { registered_on: "d" }), "registered");
-  assert.equal(stageOf({ ...p, stopped_at: "2026-10-20T00:00:00Z" }, { done_on: "d" }), "stopped");   // 어드민에서 중단
-  assert.equal(stageOf(p, { done_on: "d", stopped_on: "d" }), "stopped");                              // 앱에서 중단
+  assert.equal(stageOf(p, { class_on: "d", done_on: "d" }), "complete");
+  assert.equal(stageOf(p, { registered_on: "d" }), "complete");                       // 예전 「등록완료」 줄
+  assert.equal(stageOf({ ...p, parish: "믿음-35", cert_no: "26-201" }, { done_on: "d" }), "complete");
+  assert.equal(stageOf({ ...p, cert_no: "26-201" }), "complete");                     // 수료번호를 드린 분
+  assert.equal(stageOf({ ...p, parish: "믿음-35" }), "before");
+  assert.equal(stageOf({ ...p, stopped_at: "2026-10-20T00:00:00Z" }, { done_on: "d" }), "stopped");
+  assert.equal(stageOf(p, { done_on: "d", stopped_on: "d" }), "stopped");
   assert.equal(isStopped(p, { stopped_on: "d" }), true);
   assert.equal(isStopped(p, {}), false);
+  assert.equal(completedOn({ done_on: "2026-10-01", registered_on: "2026-11-01" }), "2026-10-01");
+  assert.equal(completedOn({ registered_on: "2026-11-01" }), "2026-11-01");
+  assert.equal(completedOn(undefined), "");
   // 옛 교육 줄·목사님 교육·보고서 칸은 보지 않는다
   assert.equal(stageOf({ ...p, pastor_class_on: "d", report_sent_at: "x" }), "before");
 });
@@ -43,9 +47,10 @@ test("단계마다 이름과 다음 차례가 있다", () => {
     assert.ok(s in NF_STAGE_TURN, s);
   }
   assert.equal(NF_STAGE_TURN.before, "helper");
-  assert.equal(NF_STAGE_TURN.wait_parish, "pastor");
-  assert.deepEqual(["before", "learning", "class", "wait_parish", "parish", "done", "registered", "stopped"].map((s) => NF_STAGE_LABEL[s]),
-    ["교육전", "교육중", "통합교육", "교육완료", "교구배정", "환영식(등록식)", "등록완료", "교육중단"]);
+  assert.equal(NF_STAGE_TURN.complete, "pastor");
+  assert.deepEqual(["before", "learning", "class", "complete", "stopped"].map((s) => NF_STAGE_LABEL[s]),
+    ["교육전", "교육중", "통합교육", "수료완료", "교육중단"]);
+  assert.equal(NF_STAGES.length, 6);
 });
 
 test("phoneOf — 붙임표로 다듬기", () => {
@@ -136,7 +141,7 @@ test("dupKey — 이름 + 전화 뒷자리 4 · 전화가 없으면 묻지 않�
   assert.equal(dupKey("", "010-1234-5678"), "");
 });
 
-test("parishGate — 교육완료(또는 등록완료)한 분부터 · 수료번호 뒤에는 못 바꾼다", () => {
+test("parishGate — 수료완료한 분부터 · 수료번호 뒤에는 못 바꾼다", () => {
   const p = { target: true };
   assert.equal(parishGate(p), "not-ready");
   assert.equal(parishGate(p, { learning_on: "d" }), "not-ready");
@@ -196,7 +201,7 @@ test("personOut — 섬김이에게는 주소·생일·가족 칸이 없다", ()
   assert.equal(forHelper.name, "김하늘");
   assert.equal(forHelper.phone, "010-1234-5678");
   assert.equal(forHelper.stage, "class");
-  assert.deepEqual(forHelper.checks, { learningOn: "2026-10-08", doneOn: null, classOn: "2026-10-09", registeredOn: null, stoppedOn: null });
+  assert.deepEqual(forHelper.checks, { learningOn: "2026-10-08", doneOn: null, classOn: "2026-10-09", stoppedOn: null });
   for (const k of ["lessons", "quiet", "pastorClassOn", "reportSentAt"]) assert.equal(k in forHelper, false, k);
   assert.equal(forHelper.ageBand, "60대");
   for (const k of ["address", "birth", "tel", "baptized", "service"]) assert.equal(k in forHelper, false, k);
@@ -233,7 +238,7 @@ test("buildStats — 「등록」을 세는 날이 기준에 따라 달라진다
     { id: "d", card_id: "c2", target: true, helper_id: "h2", stopped_at: "2026-11-20T00:00:00Z" },   // 멈춤
   ];
   const d = { people, cards, guides: new Map([["c1", [{ mok: "기쁨-25" }, { mok: "소망-07" }]]]), ceremonies: new Map([["e1", "2027-02-07"]]),
-    checks: new Map([["a", { done_on: "2027-01-05", registered_on: "2027-01-20" }], ["c", { learning_on: "2026-12-01" }]]), helpers: new Map([["h1", "이섬김"], ["h2", "박섬김"]]) };
+    checks: new Map([["a", { done_on: "2027-01-20" }], ["c", { learning_on: "2026-12-01" }]]), helpers: new Map([["h1", "이섬김"], ["h2", "박섬김"]]) };
 
   const byCard = buildStats(d, "card", 2026);
   assert.deepEqual(byCard.years, [{ year: 2026, came: 4, target: 3, done: 1 }]);
@@ -250,13 +255,13 @@ test("buildStats — 「등록」을 세는 날이 기준에 따라 달라진다
   assert.equal(byCer.basisLabel, "등록식 날");
 
   // 지금 단계 · 전도 교구(인도자 둘이면 반씩 · 스스로) · 섬김이(등록완료한 분 수)
-  assert.deepEqual(byCard.stages, { registered: 1, info: 1, learning: 1, stopped: 1 });
+  assert.deepEqual(byCard.stages, { complete: 1, info: 1, learning: 1, stopped: 1 });
   assert.equal("stopAt" in byCard, false);
   assert.deepEqual(byCard.byGuide, [{ name: "스스로", n: 2 }, { name: "기쁨", n: 0.5 }, { name: "소망", n: 0.5 }]);
   assert.deepEqual(byCard.helpers, [{ name: "이섬김", assigned: 2, done: 1 }, { name: "박섬김", assigned: 1, done: 0 }]);
   // 앱의 등록완료를 체크한 날로 세기 — 기본 기준
   const byReg = buildStats(d, "registered", 2027);
-  assert.equal(byReg.basisLabel, "등록완료를 체크한 날");
+  assert.equal(byReg.basisLabel, "수료완료를 체크한 날");
   assert.deepEqual(byReg.months, [{ ym: "2027-01", came: 0, target: 0, done: 1 }]);
   // 모르는 기준은 registered 로
   assert.equal(buildStats(d, "x", 2026).basis, "registered");

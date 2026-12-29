@@ -316,8 +316,8 @@ test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.error, "stopped");
   await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { stopped_on: null, learning_on: null, done_on: kst(0) });
   const p = await one();
-  assert.equal(p.stage, "wait_parish");
-  assert.deepEqual(p.checks, { learningOn: null, doneOn: kst(0), classOn: kst(0), registeredOn: null, stoppedOn: null });
+  assert.equal(p.stage, "complete");
+  assert.deepEqual(p.checks, { learningOn: null, doneOn: kst(0), classOn: kst(0), stoppedOn: null });
   // 교육완료한 분은 섬김이를 바꾸지 않는다
   assert.equal((await call(L.token, "nfAssign", { person_id: W.p1, helper_id: "" })).body.error, "finished");
 
@@ -328,7 +328,7 @@ test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p2, parish })).body.error, "not-target");
   assert.equal(got(await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.ok, true);
   const done = await one();
-  assert.equal(done.stage, "parish");
+  assert.equal(done.stage, "complete");
   assert.equal(done.parish, parish);
 
   const audit = JSON.stringify(await rest(`admin_audit?select=action,detail&member_id=in.(${made.members.join(",")})&action=like.nf.*`));
@@ -374,7 +374,7 @@ test("3단계 — 등록식: 후보에서 담기 → 참석 표시 → 확정(�
   assert.equal((await rest(`nf_settings?select=next_no&year=eq.${y}`))[0].next_no, before + 1);
   W.restoreNo = { y, before };
   const p = (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
-  assert.equal(p.stage, "done");
+  assert.equal(p.stage, "complete");
   assert.equal(p.certNo, want);
   // 확정 뒤에는 아무것도 못 바꾼다
   assert.equal((await call(chief.token, "nfCeremonyConfirm", { ceremony_id: W.cer, expect: 1 })).body.error, "already");
@@ -406,9 +406,6 @@ test("3단계 — 등록식: 후보에서 담기 → 참석 표시 → 확정(�
 });
 
 test("4단계 — 통계: 운영팀·목사님만 · 숫자뿐", async () => {
-  // 앱에서 「등록완료」를 체크하면 그것이 「등록 완료」의 기준이 된다(등록식보다 위)
-  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { registered_on: kst(0) });
-  assert.equal((await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0].stage, "registered");
   assert.equal((await call(H.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(G.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(chief.token, "nfStats", { basis: "x" })).body.error, "bad-input");
