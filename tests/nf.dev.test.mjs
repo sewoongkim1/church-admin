@@ -298,6 +298,18 @@ test("수료 대상·멈춤 — 운영팀만", async () => {
   assert.equal(now.stage, "before");
 });
 
+test("수료완료 — 운영팀이 처리하고 취소한다(앱 기록에 날짜)", async () => {
+  const stageNow = async () => (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
+  let p = await stageNow();
+  assert.equal((await call(L.token, "nfPersonSet", { person_id: W.p1, base: p.updatedAt, completed: true })).body.error, "forbidden");
+  got(await call(chief.token, "nfPersonSet", { person_id: W.p1, base: p.updatedAt, completed: true }));
+  p = await stageNow();
+  assert.equal(p.stage, "complete");
+  assert.ok(p.checks.doneOn);
+  got(await call(chief.token, "nfPersonSet", { person_id: W.p1, base: p.updatedAt, completed: false }));
+  assert.equal((await stageNow()).stage, "before");
+});
+
 test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   const one = async () => (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
   // 앱(성경암송 「새가족 → 교육현황」)이 쓰는 표를 여기서는 비밀 키로 직접 채운다

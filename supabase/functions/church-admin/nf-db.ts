@@ -507,7 +507,8 @@ export function makeNf(db: Db, audit: Audit, deps: {
     if (error) throw error;
     return data ?? null;
   }
-  // 운영팀 — 수료 대상 바꾸기 · 교육중단/풀기 · 등록식을 미루는 사정. 화면이 본 updated_at(base)이 다르면 changed.
+  // 운영팀 — 수료 대상 바꾸기 · 교육중단/풀기 · 수료완료/취소(completed · 앱에서는 못 한다 — 친구 2026-12-29) · 등록식을 미루는 사정.
+  //   화면이 본 updated_at(base)이 다르면 changed.
   //   수료 대상을 「아니오」로: 교육 체크가 있으면 has-checks → force(체크는 지우지 않는다) · 수료번호를 드린 분은 confirmed.
   async function nfPersonSet(ctx: any, b: any) {
     if (!isChief(ctx)) return CHIEF_ONLY;
@@ -536,12 +537,29 @@ export function makeNf(db: Db, audit: Audit, deps: {
       if (w.length > 120) return { ok: false, error: "too-long" };
       patch.wait_note = w;
     }
-    if (!Object.keys(patch).length) return { ok: true, updatedAt: p.updated_at };
+    let check: Record<string, unknown> | null = null;
+    if (typeof b?.completed === "boolean") {
+      const c = await checkOf(id);
+      if (p.cert_no) return { ok: false, error: "confirmed" };
+      if (b.completed) {
+        if (!p.target) return { ok: false, error: "not-target" };
+        if (isStopped(p, c)) return { ok: false, error: "stopped" };
+        if (!completedOn(c)) check = { learning_on: null, done_on: today(), class_on: c?.class_on || null, registered_on: null, stopped_on: null };
+      } else {
+        if (p.ceremony_id) return { ok: false, error: "in-ceremony" };
+        if (completedOn(c)) check = { learning_on: null, done_on: null, class_on: c?.class_on || null, registered_on: null, stopped_on: c?.stopped_on || null };
+      }
+    }
+    if (!Object.keys(patch).length && !check) return { ok: true, updatedAt: p.updated_at };
     const stamp = nowIso();
     const { data: upd, error } = await db.from("nf_people").update({ ...patch, updated_at: stamp }).eq("id", id).eq("updated_at", p.updated_at).select("id");
     if (error) throw error;
     if (!upd?.length) return { ok: false, error: "changed" };
-    await audit(ctx, "nf.person", id, { keys: Object.keys(patch).sort() });
+    if (check) {
+      const w = await db.from("nf_app_checks").upsert({ person_id: id, ...check, updated_by: ctx.member?.name || "교회 어드민", updated_at: stamp }, { onConflict: "person_id" });
+      if (w.error) throw w.error;
+    }
+    await audit(ctx, "nf.person", id, { keys: [...Object.keys(patch), ...(check ? ["completed"] : [])].sort() });
     return { ok: true, updatedAt: stamp };
   }
 

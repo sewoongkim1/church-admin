@@ -21,6 +21,9 @@ function personHtml(p, d) {
   const acts = [];
   if (d.canPastor && p.stage === "complete" && !p.certNo) acts.push(`<button type="button" class="btn${p.parish ? "" : " primary"}" data-act="parish">${p.parish ? "교구 바꾸기" : "🏠 교구 정하기"}</button>`);
   if (d.canAssign && ASSIGNABLE.has(p.stage)) acts.push(`<button type="button" class="btn" data-act="assign">${p.helperId ? "섬김이 바꾸기" : "섬김이 정하기"}</button>`);
+  if (d.chief && !p.certNo && p.stage !== "info" && p.stage !== "stopped") acts.push(p.stage === "complete"
+    ? `<button type="button" class="btn" data-act="complete">수료완료 취소</button>`
+    : `<button type="button" class="btn primary" data-act="complete">✅ 수료완료</button>`);
   if (d.chief && !p.certNo) acts.push(`<button type="button" class="btn" data-act="more">더 보기</button>`);
   return `<div class="card nf-row" data-id="${esc(p.id)}">
     <div class="nf-row-h"><b>${esc(p.name)}</b> <span class="badge${p.stage === "info" || p.stage === "stopped" ? "" : " ok"}">${esc(stageText(p))}</span></div>
@@ -59,7 +62,7 @@ export async function render(el, { call }) {
       return;
     }
     el.innerHTML = TITLE +
-      (data.scope === "mine" ? `<p class="be-note">내게 배정된 새가족이에요. 교육 상태는 성경암송 앱 「새가족 → 교육현황」에서 체크해 주세요.</p>` : "") +
+      (data.scope === "mine" ? `<p class="be-note">내게 배정된 새가족이에요. 교육 상태는 성경암송 앱 「새가족 → 교육현황」에서 골라 주세요. 수료완료는 운영팀이 여기에서 해요.</p>` : "") +
       (data.people.length > 8 ? `<label class="field"><span>이름으로 찾기</span><input data-q value="${esc(q)}" autocomplete="off" placeholder="이름"></label>` : "") +
       `<div data-list>${listHtml()}</div>`;
   };
@@ -90,6 +93,13 @@ export async function render(el, { call }) {
     try {
       if (b.dataset.act === "parish") {
         done = await pickParish({ call, anchor: b, personId: id, name: p.name, current: p.parish });
+      } else if (b.dataset.act === "complete") {
+        const on = p.stage !== "complete";
+        if (!(await dialog({ title: on ? `${p.name} 님 — 수료완료` : `${p.name} 님의 수료완료를 취소할까요?`,
+          text: on ? "교육을 마친 것으로 두고, 교구를 정할 수 있게 해요." : "수료완료한 날이 지워지고 그 앞 단계로 돌아가요.", ok: on ? "수료완료" : "취소하기", danger: !on }))) return;
+        const r = await call("nfPersonSet", { person_id: id, base: p.updatedAt, completed: on });
+        done = true;
+        toast(r.ok ? (on ? "수료완료로 두었어요" : "수료완료를 취소했어요") : failText(r));
       } else if (b.dataset.act === "assign") {
         const opts = helperOptions(data.helpers, { withClear: !!p.helperId });
         if (!opts.length) { await dialog({ text: "배정할 섬김이가 없어요 — 새가족 운영팀이 「함께 쓰는 분」에서 섬김이를 먼저 넣어 주세요", cancel: null }); return; }
