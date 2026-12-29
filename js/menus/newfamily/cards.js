@@ -6,18 +6,20 @@
 import { esc, toast, busy, dialog, errorText } from "../../core/ui.js";
 import { openCardForm } from "./card-form.js";
 import { takeAndUpload, showPhoto, PHOTO_LABEL } from "./photo.js";
-import { cardDeleteAsk, groupByCard, nfWord, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
+import { cardDeleteAsk, groupByCard, nfWord, phonesOf, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
 
 const TITLE = `<h2 class="page-title">🌱 새가족 카드</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
 // 저장 뒤 말 — 섬김이를 골랐으면 몇 분께 정했는지
 const savedText = (got, base) => (!got.picked ? base
   : got.assigned ? `${base} — 섬김이를 ${got.assigned}분께 정했어요` : `${base} — 섬김이를 정할 수료 대상이 없었어요`);
+// 전화는 눌러서 걸리게(숫자만 tel: 로 · board.js 와 같은 모양)
+const telLink = (n) => `<a class="nf-tel" href="tel:${esc(n.replace(/\D/g, ""))}">${esc(n)}</a>`;
 const regText = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : "");
 
 function cardHtml(c, canWrite, chief) {
   const names = c.people.map((p) => `<span class="nf-nm">${esc(p.name)}${p.relation && p.relation !== "본인" ? ` <small>${esc(p.relation)}</small>` : ""}
-    <span class="badge${p.stage === "info" ? "" : " ok"}">${esc(stageText(p))}</span></span>`).join("");
+    <span class="badge${p.stage === "info" ? "" : " ok"}">${esc(stageText(p))}</span>${phonesOf(p).map(telLink).join("")}</span>`).join("");
   const photoBtn = (which, has) => (has
     ? `<button type="button" class="btn" data-act="see-${which}">${PHOTO_LABEL[which]} 보기</button>`
     : canWrite ? `<button type="button" class="btn" data-act="put-${which}">📷 ${PHOTO_LABEL[which]}</button>` : "");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers, phonesOf }
   from "../js/menus/newfamily/nf-logic.js";
 import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
 import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
@@ -203,4 +203,11 @@ test("cardHelpers — 아직 정할 분이 있는지와, 이미 정해진 섬김
   assert.deepEqual(cardHelpers(null), { open: true, names: [] });
   assert.deepEqual(cardHelpers({ people: [{ helperId: "h1", helperName: "섬김갑" }, { helperId: "h1", helperName: "섬김갑" }] }), { open: false, names: ["섬김갑"] });
   assert.deepEqual(cardHelpers({ people: [{ helperId: "h1", helperName: "섬김갑" }, { helperId: "", helperName: "" }] }), { open: true, names: ["섬김갑"] });
+});
+
+test("phonesOf — 휴대전화와 집 전화를 있는 것만, 같은 번호는 한 번", () => {
+  assert.deepEqual(phonesOf({ phone: "010-0000-0001", tel: "02-000-0000" }), ["010-0000-0001", "02-000-0000"]);
+  assert.deepEqual(phonesOf({ phone: "", tel: "02-000-0000" }), ["02-000-0000"]);
+  assert.deepEqual(phonesOf({ phone: "010-0000-0001", tel: "010-0000-0001" }), ["010-0000-0001"]);
+  assert.deepEqual(phonesOf({}), []);
 });

@@ -133,6 +133,8 @@ export function personLine(p) {
   const reg = p.regDate ? `${Number(p.regDate.slice(5, 7))}.${p.regDate.slice(8, 10)} 등록` : "";
   return [p.relation && p.relation !== "본인" ? p.relation : "", p.gender, p.ageBand, p.service, reg].filter(Boolean).join(" · ");
 }
+// 카드 목록의 전화 — 휴대전화 · 집 전화(있는 것만 · 같으면 한 번)
+export const phonesOf = (p) => [...new Set([p.phone, p.tel].filter(Boolean))];
 export const guideLine = (p) => ((p.guides || []).length ? "인도 " + p.guides.map((g) => (g.mok ? `${g.name}(${g.mok})` : g.name)).join(", ") : "");
 export const stageText = (p) => p.stageLabel || "";
 
