@@ -6,7 +6,7 @@
 import { esc, dialog, errorText } from "../../core/ui.js";
 import { openForm } from "../../core/modal.js";
 import { pickOne, pickDate, fmtDateLabel } from "../../core/picker.js";
-import { SERVICES, blankPerson, cardToForm, formToCard, foundMok, foundOptions, nfWord } from "./nf-logic.js";
+import { SERVICES, blankPerson, cardHelpers, cardToForm, formToCard, foundMok, foundOptions, helperOptions, nfWord } from "./nf-logic.js";
 
 const failText = (r) => nfWord(r?.error) || errorText(r);
 const seg = (key, opts, value) => `<div class="seg nf-seg" data-seg="${key}" role="group">${opts.map(([v, label]) =>
@@ -36,14 +36,25 @@ function guideHtml(g, i) {
     ${txt("gphone", "전화", g.phone, `inputmode="tel" maxlength="14"`)}</div>`;
 }
 
-function formHtml(f) {
+// 담당 섬김이 — 배정할 수 있는 분에게만(helpers 가 온다). 고르면 저장할 때 수료 대상 가족에게 배정된다
+function helperHtml(got, helpers) {
+  if (!helpers?.length) return "";
+  const h = cardHelpers(got);
+  const set = h.names.length ? `<p class="muted nf-helper-set">정해진 섬김이: ${esc(h.names.join(", "))} — 바꾸기는 「👣 새가족 현황」에서</p>` : "";
+  if (!h.open) return `<div class="field"><span>담당 섬김이</span>${set}</div>`;
+  return `<input type="hidden" data-f="helperId" value="">
+    <div class="field"><span>담당 섬김이 <small>(수료 대상인 분께 배정돼요)</small></span><button type="button" class="pk-field empty" data-helper aria-haspopup="dialog" aria-expanded="false">
+      <span class="pk-field-v">고르기</span><span class="pk-field-x" aria-hidden="true"></span></button>${set}</div>`;
+}
+
+function formHtml(f, helperBox) {
   return `<input type="hidden" data-f="regDate" value="${esc(f.regDate)}">
     <div class="field"><span>등록일</span><button type="button" class="pk-field" data-date aria-haspopup="dialog" aria-expanded="false">
       <span class="pk-field-v">${esc(fmtDateLabel(f.regDate))}</span><span class="pk-field-x" aria-hidden="true"></span></button></div>
     <input type="hidden" data-f="service" value="${esc(f.service)}">
     <div class="field"><span>예배</span><button type="button" class="pk-field${f.service ? "" : " empty"}" data-service aria-haspopup="dialog" aria-expanded="false">
       <span class="pk-field-v">${esc(f.service || "고르기")}</span><span class="pk-field-x" aria-hidden="true"></span></button></div>
-    ${txt("pastor", "담당 섬김이", f.pastor, `maxlength="20"`)}
+    ${helperBox}
     <div data-people>${f.people.map(personHtml).join("")}</div>
     <button type="button" class="btn wide nf-add" data-add>＋ 가족 한 분 더</button>
     ${txt("address", "주소", f.address, `maxlength="120"`)}
@@ -67,20 +78,20 @@ function readForm(root, f0) {
   });
   const guides = [...root.querySelectorAll("[data-guide]")].map((el) => ({
     name: el.querySelector('[data-f="gname"]').value.trim(), mok: el.querySelector('[data-f="gmok"]').value.trim(), phone: el.querySelector('[data-f="gphone"]').value.trim() }));
-  return { cardId: f0.cardId, base: f0.base, regDate: val(root, "regDate").value, service: val(root, "service").value, pastor: val(root, "pastor").value.trim(),
+  return { cardId: f0.cardId, base: f0.base, regDate: val(root, "regDate").value, service: val(root, "service").value, helperId: val(root, "helperId")?.value || "",
     address: val(root, "address").value.trim(), carNo: val(root, "carNo").value.trim(), note: val(root, "note").value.trim(),
     selfCome: val(root, "selfCome").checked, draft: val(root, "draft").checked, consent: val(root, "consent").checked, people, guides };
 }
 
 // → { cardId }(저장) · 닫았으면 null · 그사이 다른 분이 고쳤으면 "stale"(부른 쪽이 새로 불러온다)
-//   got = nfCardGet 의 답(고치기) · 없으면 새 카드. today = 서버의 오늘.
-export function openCardForm({ call, got = null, today }) {
+//   got = nfCardGet 의 답(고치기) · 없으면 새 카드. today = 서버의 오늘. helpers = nfList 의 섬김이(배정할 수 있는 분에게만 온다).
+export function openCardForm({ call, got = null, today, helpers = [] }) {
   const f0 = cardToForm(got, today);
   const year = Number(String(today).slice(0, 4));
   let first = "", stale = false;
   return openForm({
     title: got ? "✏️ 카드 고치기" : "＋ 새가족 카드", okLabel: "저장",
-    html: formHtml(f0),
+    html: formHtml(f0, helperHtml(got, helpers)),
     onOpen: (root) => {
       root.addEventListener("click", async (e) => {
         const sb = e.target.closest("[data-seg] button");
@@ -107,6 +118,16 @@ export function openCardForm({ call, got = null, today }) {
         if (s) {
           const v = await pickOne({ anchor: s, title: "예배", options: SERVICES.map((x) => ({ value: x, label: x })), value: val(root, "service").value });
           if (v !== null && s.isConnected) { val(root, "service").value = v; s.querySelector(".pk-field-v").textContent = v || "고르기"; s.classList.toggle("empty", !v); }
+          return;
+        }
+        const hb = e.target.closest("[data-helper]");
+        if (hb) {
+          const v = await pickOne({ anchor: hb, title: "담당 섬김이", options: [...helperOptions(helpers), { value: "", label: "나중에 정하기" }], value: val(root, "helperId").value, wrap: true });
+          if (v !== null && hb.isConnected) {
+            val(root, "helperId").value = v;
+            hb.querySelector(".pk-field-v").textContent = helpers.find((x) => x.id === v)?.name || "고르기";
+            hb.classList.toggle("empty", !v);
+          }
           return;
         }
         const fb = e.target.closest("[data-find]");
@@ -144,7 +165,7 @@ export function openCardForm({ call, got = null, today }) {
       }
       if (!r.ok && r.error === "changed") { stale = true; return { ok: true, value: "stale" }; }
       if (!r.ok) return { ok: false, message: failText(r) };
-      return { ok: true, value: { cardId: r.card_id } };
+      return { ok: true, value: { cardId: r.card_id, assigned: r.assigned, picked: !!c.body.helper_id } };
     },
   }).then((v) => (stale ? "stale" : v));
 }

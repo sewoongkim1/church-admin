@@ -21,7 +21,7 @@ const CHIEF_ONLY: Fail = { ok: false, error: "chief-only" };
 const BAD_ID: Fail = { ok: false, error: "bad-id" };
 const NOT_FOUND: Fail = { ok: false, error: "not-found" };
 const TEAM_ROLE = "nfteam";
-const CARD_COLS = "id,reg_date,service,pastor,address,car_no,note,consent,self_come,draft,card_photo,welcome_photo,created_at,updated_at";
+const CARD_COLS = "id,reg_date,service,address,car_no,note,consent,self_come,draft,card_photo,welcome_photo,created_at,updated_at";
 const PERSON_COLS = "id,card_id,seq,relation,name,gender,birth,birth_lunar,phone,tel,baptized,target,helper_id,assigned_at," +
   "parish,parish_at,ceremony_id,attended,cert_no,stopped_at,stop_reason,wait_note,updated_at";
 const HELPER_COLS = "id,name,services,member_id,resting";
@@ -283,7 +283,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
   // ---------- 카드 ----------
   const guideOut = (g: any) => ({ seq: g.seq, name: g.name, mok: g.mok || "", phone: g.phone || "" });
   const cardOut = (c: any) => ({
-    id: String(c.id), regDate: c.reg_date, service: c.service || "", pastor: c.pastor || "", address: c.address || "", carNo: c.car_no || "",
+    id: String(c.id), regDate: c.reg_date, service: c.service || "", address: c.address || "", carNo: c.car_no || "",
     note: c.note || "", selfCome: c.self_come === true, draft: c.draft === true,
     hasCardPhoto: !!c.card_photo, hasWelcomePhoto: !!c.welcome_photo, createdAt: c.created_at, updatedAt: c.updated_at,
   });
@@ -329,6 +329,18 @@ export function makeNf(db: Db, audit: Audit, deps: {
     const raw = norm(b?.card_id);
     const cardId = raw ? uuidOf(raw) : "";
     if (raw && !cardId) return BAD_ID;
+
+    // 카드에서 고른 담당 섬김이 — 배정할 수 있는 분만 · 카드를 쓰기 전에 살핀다
+    const rawHelper = norm(b?.helper_id);
+    const helperId = rawHelper ? uuidOf(rawHelper) : "";
+    if (rawHelper) {
+      if (!canAssign(v)) return NOT_ASSIGNED;
+      if (!helperId) return BAD_ID;
+      const { data: h, error } = await db.from("nf_helpers").select("id,resting").eq("id", helperId).maybeSingle();
+      if (error) throw error;
+      if (!h) return NOT_FOUND;
+      if (h.resting) return { ok: false, error: "resting" };
+    }
 
     let before: any[] = [];
     let cardStamp = "";
@@ -404,7 +416,27 @@ export function makeNf(db: Db, audit: Audit, deps: {
       throw e;
     }
     await audit(ctx, "nf.card", id, { op: cardId ? "edit" : "new", people: chk.people.length, guides: chk.guides.length, draft: chk.card.draft === true });
-    return { ok: true, card_id: id, updatedAt: stamp };
+    const assigned = helperId ? await assignOnCard(ctx, id, helperId) : 0;
+    return { ok: true, card_id: id, updatedAt: stamp, assigned };
+  }
+
+  // 카드의 수료 대상 가운데 섬김이가 아직 없는 분께 배정한다(교육중단·수료완료·수료번호는 빼고 · 이미 정한 분은 덮지 않는다)
+  async function assignOnCard(ctx: any, cardId: string, helperId: string): Promise<number> {
+    const { data, error } = await db.from("nf_people").select(PERSON_COLS).eq("card_id", cardId).eq("target", true).is("helper_id", null);
+    if (error) throw error;
+    let n = 0;
+    for (const p of data ?? []) {
+      const done = await checkOf(String((p as any).id));
+      if (isStopped(p, done) || (p as any).cert_no || completedOn(done)) continue;
+      const stamp = nowIso();
+      const { data: upd, error: e1 } = await db.from("nf_people").update({ helper_id: helperId, assigned_at: stamp, updated_at: stamp })
+        .eq("id", (p as any).id).is("helper_id", null).select("id");
+      if (e1) throw e1;
+      if (!upd?.length) continue;
+      await audit(ctx, "nf.assign", String((p as any).id), { op: "set", helper: helperId });
+      n++;
+    }
+    return n;
   }
 
   // ---------- 사진(비공개 칸 · §4) ----------

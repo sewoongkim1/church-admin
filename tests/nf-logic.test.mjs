@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers }
   from "../js/menus/newfamily/nf-logic.js";
 import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
 import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
@@ -187,4 +187,20 @@ test("cardDeleteAsk — 수료번호를 드린 분이 있으면 지우지 못한
   assert.ok(a.text.includes("시험가"), a.text);
   assert.ok(!a.text.includes("시험나"), a.text);
   assert.ok(a.text.includes("수료번호"), a.text);
+});
+
+test("카드의 담당 섬김이 — 고른 때만 helper_id 를 보내고, 담당 교역자(pastor)는 없다", () => {
+  const f = cardToForm(null, "2026-12-30");
+  assert.equal(f.helperId, "");
+  assert.ok(!("pastor" in f));
+  const filled = { ...f, consent: true, people: [{ ...f.people[0], name: "시험가", target: true }] };
+  const a = formToCard(filled, 2026).body;
+  assert.ok(!("helper_id" in a) && !("pastor" in a));
+  assert.equal(formToCard({ ...filled, helperId: "h1" }, 2026).body.helper_id, "h1");
+});
+
+test("cardHelpers — 아직 정할 분이 있는지와, 이미 정해진 섬김이 이름", () => {
+  assert.deepEqual(cardHelpers(null), { open: true, names: [] });
+  assert.deepEqual(cardHelpers({ people: [{ helperId: "h1", helperName: "섬김갑" }, { helperId: "h1", helperName: "섬김갑" }] }), { open: false, names: ["섬김갑"] });
+  assert.deepEqual(cardHelpers({ people: [{ helperId: "h1", helperName: "섬김갑" }, { helperId: "", helperName: "" }] }), { open: true, names: ["섬김갑"] });
 });

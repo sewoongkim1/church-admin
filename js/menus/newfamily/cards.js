@@ -10,6 +10,9 @@ import { cardDeleteAsk, groupByCard, nfWord, stageText, birthText, BAPTIZED_LABE
 
 const TITLE = `<h2 class="page-title">🌱 새가족 카드</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
+// 저장 뒤 말 — 섬김이를 골랐으면 몇 분께 정했는지
+const savedText = (got, base) => (!got.picked ? base
+  : got.assigned ? `${base} — 섬김이를 ${got.assigned}분께 정했어요` : `${base} — 섬김이를 정할 수료 대상이 없었어요`);
 const regText = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : "");
 
 function cardHtml(c, canWrite, chief) {
@@ -33,9 +36,9 @@ function cardHtml(c, canWrite, chief) {
 // 읽기만 하는 분(총무·목사님)의 카드 보기 — 카드의 모든 칸
 function viewHtml(r) {
   const c = r.card, kv = (k, v) => (v ? `<div class="nf-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : "");
-  return `<div class="nf-view">${kv("등록일", regText(c.regDate))}${kv("예배", c.service)}${kv("담당 섬김이", c.pastor)}
+  return `<div class="nf-view">${kv("등록일", regText(c.regDate))}${kv("예배", c.service)}
     ${r.people.map((p) => `<div class="nf-view-p"><b>${esc(p.name)}</b> <small>${esc(p.relation || "")}</small>
-      ${kv("성별", p.gender)}${kv("생년월일", birthText(p.birth) + (p.birthLunar ? " (음력)" : ""))}${kv("휴대전화", p.phone)}${kv("전화", p.tel)}
+      ${kv("담당 섬김이", p.helperName)}${kv("성별", p.gender)}${kv("생년월일", birthText(p.birth) + (p.birthLunar ? " (음력)" : ""))}${kv("휴대전화", p.phone)}${kv("전화", p.tel)}
       ${kv("세례", BAPTIZED_LABEL[p.baptized] || "")}${kv("수료 대상", p.target ? "예" : "아니오")}</div>`).join("")}
     ${kv("주소", c.address)}${kv("차량번호", c.carNo)}
     ${c.selfCome ? kv("인도자", "스스로 오심") : r.guides.map((g) => kv(`인도자 ${g.seq}`, [g.name, g.mok, g.phone].filter(Boolean).join(" · "))).join("")}
@@ -86,10 +89,10 @@ export async function render(el, { call }) {
     let done = false;
     try {
       if (act === "new") {
-        const got = await openCardForm({ call, today: data.today });
+        const got = await openCardForm({ call, today: data.today, helpers: data.helpers });
         done = !!got;
         if (got && got !== "stale") {
-          toast("카드를 넣었어요");
+          toast(savedText(got, "카드를 넣었어요"));
           await busy(el, reload);
           done = false;
           // 넣자마자 카드 사진을 찍도록 권한다(판독·대조용 — 건너뛰어도 된다)
@@ -101,10 +104,10 @@ export async function render(el, { call }) {
         const r = await call("nfCardGet", { card_id: id });
         if (!r.ok) { toast(failText(r)); done = true; }
         else if (data.canWrite) {
-          const got = await openCardForm({ call, got: r, today: data.today });
+          const got = await openCardForm({ call, got: r, today: data.today, helpers: data.helpers });
           done = !!got;
           if (got === "stale") toast(nfWord("changed"));
-          else if (got) toast("카드를 고쳤어요");
+          else if (got) toast(savedText(got, "카드를 고쳤어요"));
         } else {
           await dialog({ title: "새가족 카드", html: viewHtml(r), ok: "닫기", cancel: null, cls: "nf-view-dlg" });
         }

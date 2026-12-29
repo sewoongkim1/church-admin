@@ -25,7 +25,7 @@ export const NF_STAGE_TURN: Record<string, string> = { info: "", stopped: "chief
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 이름·소속에 못 쓰는 글자(postgrest .in() 이 이스케이프하지 않는다 — CLAUDE.md 함정)
 export const NF_BAD = /["\\,()|]/;
-const LIMITS = { name: 20, relation: 10, address: 120, car_no: 20, note: 500, pastor: 20, mok: 20, reason: 120, parish: 20 };
+const LIMITS = { name: 20, relation: 10, address: 120, car_no: 20, note: 500, mok: 20, reason: 120, parish: 20 };
 
 export const kstDate = (ms: number = Date.now()): string => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 
@@ -115,9 +115,9 @@ export function checkCard(x: any, today: string): CardIn | Fail {
   if (!isDate(reg) || reg > today) return { ok: false, error: "bad-date" };
   const service = norm(o.service);
   if (service && !(NF_SERVICES as readonly string[]).includes(service)) return { ok: false, error: "bad-service" };
-  const address = norm(o.address), car = norm(o.car_no), pastor = norm(o.pastor);
+  const address = norm(o.address), car = norm(o.car_no);
   const note = (o.note ?? "").toString().normalize("NFC").trim();   // 비고는 줄바꿈을 살린다
-  if (tooLong(address, "address") || tooLong(car, "car_no") || tooLong(pastor, "pastor") || tooLong(note, "note")) return { ok: false, error: "too-long" };
+  if (tooLong(address, "address") || tooLong(car, "car_no") || tooLong(note, "note")) return { ok: false, error: "too-long" };
 
   const rawPeople = Array.isArray(o.people) ? o.people : [];
   if (!rawPeople.length) return { ok: false, error: "no-name" };
@@ -164,7 +164,7 @@ export function checkCard(x: any, today: string): CardIn | Fail {
 
   return {
     ok: true,
-    card: { reg_date: reg, service, pastor, address, car_no: car, note, consent: true, self_come: selfCome, draft: o.draft === true },
+    card: { reg_date: reg, service, address, car_no: car, note, consent: true, self_come: selfCome, draft: o.draft === true },
     people, guides,
   };
 }

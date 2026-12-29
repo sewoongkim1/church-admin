@@ -87,13 +87,13 @@ export const blankGuide = () => ({ name: "", mok: "", phone: "" });
 
 // nfCardGet 의 답 → 폼 값(없으면 새 카드)
 export function cardToForm(r, today) {
-  if (!r) return { cardId: "", base: "", regDate: today, service: "", pastor: "", address: "", carNo: "", note: "", selfCome: false, draft: false,
+  if (!r) return { cardId: "", base: "", regDate: today, service: "", helperId: "", address: "", carNo: "", note: "", selfCome: false, draft: false,
     consent: false, people: [blankPerson(true)], guides: [blankGuide(), blankGuide()] };
   const c = r.card || {};
   const guides = (r.guides || []).map((g) => ({ name: g.name || "", mok: g.mok || "", phone: g.phone || "" }));
   while (guides.length < 2) guides.push(blankGuide());
   return {
-    cardId: c.id || "", base: c.updatedAt || "", regDate: c.regDate || today, service: c.service || "", pastor: c.pastor || "",
+    cardId: c.id || "", base: c.updatedAt || "", regDate: c.regDate || today, service: c.service || "", helperId: "",
     address: c.address || "", carNo: c.carNo || "", note: c.note || "", selfCome: c.selfCome === true, draft: c.draft === true, consent: true,
     people: (r.people || []).map((p) => ({ id: p.id, relation: p.relation || "", name: p.name || "", gender: p.gender || "", birth: birthText(p.birth),
       birthLunar: p.birthLunar === true, phone: p.phone || "", tel: p.tel || "", baptized: p.baptized || "unknown", target: p.target === true })),
@@ -122,7 +122,7 @@ export function formToCard(f, todayYear) {
     .map((g) => ({ name: String(g.name).trim(), mok: String(g.mok || "").trim(), phone: g.phone || "" }));
   return { body: {
     ...(f.cardId ? { card_id: f.cardId, base: f.base } : {}),
-    consent: true, reg_date: f.regDate, service: f.service || "", pastor: f.pastor || "", address: f.address || "", car_no: f.carNo || "",
+    consent: true, reg_date: f.regDate, service: f.service || "", ...(f.helperId ? { helper_id: f.helperId } : {}), address: f.address || "", car_no: f.carNo || "",
     note: f.note || "", self_come: f.selfCome === true, draft: f.draft === true, people, guides,
   } };
 }
@@ -169,6 +169,13 @@ export function cardDeleteAsk(card) {
     text: `${done.map((p) => p.name).join(", ")} 님은 수료번호를 드린 분이라 이 카드는 지울 수 없어요.` };
   return { blocked: false, title: "이 카드를 지울까요?",
     text: `${people.map((p) => p.name).join(", ")} — ${people.length}분의 기록과 인도자 · 교육 체크 · 사진이 모두 지워지고 되돌릴 수 없어요.` };
+}
+
+// 카드 창의 「담당 섬김이」 — got = nfCardGet 의 답(새 카드는 null). open = 아직 정할 분이 있다 · names = 이미 정해진 섬김이
+//   누가 실제로 배정되는지(수료 대상·교육 상태)는 서버가 본다. 이미 정한 분은 카드에서 바꾸지 않는다(「새가족 현황」에서).
+export function cardHelpers(got) {
+  const people = got?.people || [];
+  return { open: !got || people.some((p) => !p.helperId), names: [...new Set(people.map((p) => p.helperName).filter(Boolean))] };
 }
 
 // 섬김이 고르기 — 쉬는 중인 분은 뺀다 · 「이섬김 · 3부 · 지금 2분」 · 맡은 수가 적은 분부터

@@ -447,6 +447,35 @@ test("카드 지우기 — 운영팀만 · 가족·인도자·사진까지 · �
   assert.equal((await rest(`nf_cards?select=id&id=eq.${W.card}`)).length, 1);
 });
 
+test("카드에서 섬김이 고르기 — 수료 대상에게만 배정 · 이미 정한 분은 안 덮는다 · 영접팀은 못 정한다", async () => {
+  const [h] = await rest("nf_helpers", "POST", { name: `${NAME}섬김1` });
+  const [h2] = await rest("nf_helpers", "POST", { name: `${NAME}섬김2` });
+  made.helpers.push(h.id, h2.id);
+  const rows = () => rest(`nf_people?select=name,helper_id,assigned_at&card_id=eq.${W.card5}&order=seq`);
+
+  assert.equal((await call(G.token, "nfCardSave", card({ force: true, helper_id: h.id }))).body.error, "not-assigned");
+  assert.equal((await call(chief.token, "nfCardSave", card({ force: true, helper_id: "x" }))).body.error, "bad-id");
+  assert.equal((await call(chief.token, "nfCardSave", card({ force: true, helper_id: ZERO }))).body.error, "not-found");
+
+  let r = got(await call(chief.token, "nfCardSave", card({ force: true, helper_id: h.id })));
+  assert.equal(r.body.ok, true, JSON.stringify(r.body));
+  W.card5 = r.body.card_id; made.cards.push(W.card5);
+  assert.equal(r.body.assigned, 1);
+  let p = await rows();
+  assert.equal(p[0].helper_id, h.id);
+  assert.ok(p[0].assigned_at);
+  assert.equal(p[1].helper_id, null, "수료 대상이 아닌 분은 그대로");
+
+  // 고치면서 다른 분을 골라도 이미 정한 분은 덮지 않는다 · 담당 교역자 칸은 없다
+  const g = (await call(chief.token, "nfCardGet", { card_id: W.card5 })).body;
+  assert.ok(!("pastor" in g.card));
+  r = await call(chief.token, "nfCardSave", card({ card_id: W.card5, base: g.card.updatedAt, helper_id: h2.id,
+    people: g.people.map((x) => ({ id: x.id, name: x.name, relation: x.relation, phone: x.phone, target: x.target })) }));
+  assert.equal(r.body.ok, true, JSON.stringify(r.body));
+  assert.equal(r.body.assigned, 0);
+  assert.equal((await rows())[0].helper_id, h.id);
+});
+
 test("4단계 — 통계: 운영팀·목사님만 · 숫자뿐", async () => {
   assert.equal((await call(H.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(G.token, "nfStats")).body.error, "not-assigned");
