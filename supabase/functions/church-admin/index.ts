@@ -3271,7 +3271,9 @@ Deno.serve(async (req) => {
       case "lifeResetList":    return json(await lifeResetList());
       case "lifeResetDo":      return json(await lifeResetDo(ctx, b));
       case "appMenuList":      return json(await appMenus.list());
-      case "appMenuDecide":    return json(await appMenus.decide(ctx, b));
+      case "appMenuFind":      return json(await appMenus.find(b));
+      case "appMenuAdd":       return json(await appMenus.add(ctx, b));
+      case "appMenuUnlink":    return json(await appMenus.unlink(ctx, b));
       case "appMenuRemove":    return json(await appMenus.remove(ctx, b));
       case "auditList":        return json(await auditList(b));
       case "ministryAppointed": return json(await ministryAppointed());

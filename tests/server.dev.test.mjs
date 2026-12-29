@@ -181,7 +181,9 @@ const PROBE = {
   lifeResetList: {},
   lifeResetDo: { request_id: 0 },                                  // 없는 요청 → not-found(아무것도 안 지움)
   appMenuList: {},
-  appMenuDecide: { id: 0, decision: "active" },                    // 없는 줄 → not-found
+  appMenuFind: { name: "" },                                       // no-name
+  appMenuAdd: { menu: "", key: "" },                               // bad-args(아무것도 안 넣음)
+  appMenuUnlink: { id: 0 },                                        // 없는 줄 → not-found
   appMenuRemove: { id: 0 },                                        // 없는 줄 → not-found
   auditList: { limit: 1 },
   ministryAppointed: {},
