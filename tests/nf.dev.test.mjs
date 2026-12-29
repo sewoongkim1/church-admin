@@ -448,8 +448,8 @@ test("카드 지우기 — 운영팀만 · 가족·인도자·사진까지 · �
 });
 
 test("카드에서 섬김이 고르기 — 수료 대상에게만 배정 · 이미 정한 분은 안 덮는다 · 영접팀은 못 정한다", async () => {
-  const [h] = await rest("nf_helpers", "POST", { name: `${NAME}섬김1` });
-  const [h2] = await rest("nf_helpers", "POST", { name: `${NAME}섬김2` });
+  const [h] = await rest("nf_helpers", "POST", { name: `시험카드섬김1-${STAMP}` });
+  const [h2] = await rest("nf_helpers", "POST", { name: `시험카드섬김2-${STAMP}` });
   made.helpers.push(h.id, h2.id);
   const rows = () => rest(`nf_people?select=name,helper_id,assigned_at&card_id=eq.${W.card5}&order=seq`);
 
