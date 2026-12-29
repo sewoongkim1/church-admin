@@ -2069,6 +2069,7 @@ body.ec-cert-on{overflow:hidden}
 .nf-guide-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .nf-find{min-height:var(--chip);font-size:13px}
 .be-body textarea[data-f="note"]{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit}
+.nf-only{margin-bottom:12px}
 /* 등록식 */
 .nf-cer > summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:var(--tap);cursor:pointer}
 .nf-cer-list{margin:8px 0 12px}

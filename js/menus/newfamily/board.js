@@ -62,7 +62,7 @@ export async function render(el, { call }) {
     el.innerHTML = TITLE +
       (data.scope === "mine" ? `<p class="be-note">내게 배정된 새가족이에요. 교육 상태는 성경암송 앱 「새가족 → 교육현황」에서 체크해 주세요.</p>` : "") +
       (data.people.length > 8 ? `<label class="field"><span>이름으로 찾기</span><input data-q value="${esc(q)}" autocomplete="off" placeholder="이름"></label>` : "") +
-      `<div class="acts"><button type="button" class="btn${onlyClass ? " primary" : ""}" data-only aria-pressed="${onlyClass}">통합교육신청한 분만</button></div>` +
+      `<div class="acts nf-only"><button type="button" class="btn${onlyClass ? " primary" : ""}" data-only aria-pressed="${onlyClass}">통합교육신청한 분만</button></div>` +
       `<div data-list>${listHtml()}</div>`;
   };
   const reload = async () => { if (await load()) draw(); };
