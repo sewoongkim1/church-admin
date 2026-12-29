@@ -303,7 +303,10 @@ test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   // 앱(성경암송 「새가족 → 교육현황」)이 쓰는 표를 여기서는 비밀 키로 직접 채운다
   await rest("nf_app_checks", "POST", { person_id: W.p1, learning_on: kst(-2), updated_by: "시험-섬김이" });
   assert.equal((await one()).stage, "learning");
-  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish: "믿음-35" })).body.error, "not-ready");
+  const list = got(await call(chief.token, "nfParishList")).body.list;
+  assert.ok(Array.isArray(list));
+  const parish = list[0] || "믿음-35";
+  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.error, "not-ready");
   await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { learning_on: null, done_on: kst(0), class_on: kst(0) });
   const p = await one();
   assert.equal(p.stage, "wait_parish");
@@ -315,10 +318,7 @@ test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
   assert.equal((await call(H.token, "nfParishSet", { person_id: W.p1, parish: "믿음-35" })).body.error, "not-assigned");
   assert.equal((await call(H.token, "nfParishList")).body.error, "not-assigned");
   assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish: "아무데나" })).body.error, "bad-parish");
-  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p2, parish: "믿음-35" })).body.error, "not-target");
-  const list = got(await call(chief.token, "nfParishList")).body.list;
-  assert.ok(Array.isArray(list));
-  const parish = list[0] || "믿음-35";
+  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p2, parish })).body.error, "not-target");
   assert.equal(got(await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.ok, true);
   const done = await one();
   assert.equal(done.stage, "parish");
