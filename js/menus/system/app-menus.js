@@ -21,10 +21,11 @@ export async function render(el, { call }) {
   el.innerHTML = TITLE
     + `<p class="muted">여기서 넣은 분에게만 앱에 메뉴가 보여요. 처음 들어올 때 확인 번호와 카카오 확인을 해요.<br>
        ⚠️ 연결한 때가 본인 말과 다르면 <b>연결 풀기</b>를 눌러 주세요.</p>`
-    + r.menus.map((m) => `<section data-menu="${esc(m.key)}"><h3>🔒 ${esc(m.label)}</h3>`
+    + r.menus.map((m) => `<section class="am-sec" data-menu="${esc(m.key)}"><h3>🔒 ${esc(m.label)}</h3>`
+      + `<form class="acts am-find"><input type="search" class="search" name="q" placeholder="이름으로 찾아 넣기" maxlength="40" aria-label="${esc(m.label)}에 넣을 분 이름" />
+         <button type="submit" class="btn">찾기</button></form><div class="am-found" data-found></div>`
       + (m.rows.length ? m.rows.map(card).join("") : `<p class="empty">아직 넣은 분이 없어요.</p>`)
-      + `<form class="acts"><input type="search" name="q" placeholder="이름으로 찾기" maxlength="40" aria-label="${esc(m.label)}에 넣을 분 이름" />
-         <button type="submit" class="btn">찾기</button></form><div data-found></div></section>`).join("");
+      + `</section>`).join("");
 
   el.querySelectorAll(".card [data-act]").forEach((b) => b.addEventListener("click", async () => {
     const wrap = b.closest(".card"), id = Number(wrap.dataset.id), name = wrap.querySelector("b").textContent, act = b.dataset.act;
