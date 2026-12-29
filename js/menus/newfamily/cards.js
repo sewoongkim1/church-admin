@@ -8,7 +8,7 @@ import { esc, toast, busy, dialog, errorText } from "../../core/ui.js";
 import { openCardForm } from "./card-form.js";
 import { takeAndUpload, showPhoto, PHOTO_LABEL } from "./photo.js";
 import { pickDate } from "../../core/picker.js";
-import { cardDeleteAsk, filterCards, groupByCard, nfWord, periodRange, PERIODS, phonesOf, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
+import { cardDeleteAsk, filterCards, groupByCard, nfWord, periodRange, PERIODS, phonesOf, sortCards, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
 
 const TITLE = `<h2 class="page-title">🌱 새가족 카드</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
@@ -55,8 +55,16 @@ function rowsHtml(c, canWrite, chief) {
     <td${span}><div class="nf-ct-acts">${btn("open", canWrite ? "보기·고치기" : "보기")}${photo("card", c.hasCardPhoto)}${photo("welcome", c.hasWelcomePhoto)}${chief ? btn("del", "🗑 지우기", " danger") : ""}</div></td>`}
   </tr>`).join("")}</tbody>`;
 }
-const tableHtml = (list, canWrite, chief) => `<div class="nf-tw"><table class="nf-t nf-ct">
-  <thead><tr>${["등록일 · 예배", "새가족", "상태", "전화", "섬김이", "전도자", "관리"].map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+// [머리글, 정렬 열쇠] — 「관리」는 정렬하지 않는다
+const COLUMNS = [["등록일 · 예배", "date"], ["새가족", "name"], ["상태", "stage"], ["전화", "phone"], ["섬김이", "helper"], ["전도자", "guide"], ["관리", ""]];
+const headHtml = ([label, key], sort) => {
+  if (!key) return `<th scope="col">${label}</th>`;
+  const on = sort.key === key;
+  return `<th scope="col"${on ? ` aria-sort="${sort.dir === "asc" ? "ascending" : "descending"}"` : ""}>
+    <button type="button" class="nf-sort${on ? " on" : ""}" data-sort="${key}">${label}<span aria-hidden="true">${on ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span></button></th>`;
+};
+const tableHtml = (list, canWrite, chief, sort) => `<div class="nf-tw"><table class="nf-t nf-ct">
+  <thead><tr>${COLUMNS.map((col) => headHtml(col, sort)).join("")}</tr></thead>
   ${list.map((c) => rowsHtml(c, canWrite, chief)).join("")}</table></div>`;
 
 const NAME_FILTERS = [["name", "새가족"], ["helper", "섬김이"], ["guide", "전도자"]];
@@ -89,6 +97,7 @@ export async function render(el, { call }) {
   let onlyDraft = false;
   const f = { name: "", helper: "", guide: "", from: "", to: "" };
   let period = "all";   // 날짜를 직접 고르면 ""
+  let sort = { key: "date", dir: "desc" };
   const mqWide = matchMedia("(min-width:1024px)");   // PC 는 표, 폰은 카드
 
   const load = async () => {
@@ -104,7 +113,7 @@ export async function render(el, { call }) {
     const box = el.querySelector(".nf-body");
     if (!box) return;
     const all = cardsNow();
-    const list = filterCards(onlyDraft ? all.filter((c) => c.draft) : all, f);
+    const list = sortCards(filterCards(onlyDraft ? all.filter((c) => c.draft) : all, f), sort);
     const filtered = Object.values(f).some(Boolean);
     el.querySelectorAll("button[data-p]").forEach((b) => b.classList.toggle("on", b.dataset.p === period));
     el.querySelectorAll("button[data-date]").forEach((b) => {
@@ -115,7 +124,7 @@ export async function render(el, { call }) {
       ? `<span>찾은 카드 <b>${list.length}</b>장</span> <button type="button" class="btn nf-mini" data-act="reset">거르기 지우기</button>` : `카드 ${list.length}장`;
     const none = filtered ? "맞는 카드가 없어요" : `아직 카드가 없어요${data.canWrite ? " — 「＋ 새가족 카드」로 넣어 주세요" : ""}`;
     box.innerHTML = !list.length ? `<p class="empty">${none}</p>`
-      : mqWide.matches ? tableHtml(list, data.canWrite, data.chief)
+      : mqWide.matches ? tableHtml(list, data.canWrite, data.chief, sort)
       : `<div class="nf-list">${list.map((c) => cardHtml(c, data.canWrite, data.chief)).join("")}</div>`;
   };
   const draw = () => {
@@ -151,6 +160,15 @@ export async function render(el, { call }) {
     if (tab) { onlyDraft = tab.dataset.f === "draft"; draw(); return; }
     const p = e.target.closest("button[data-p]");
     if (p) { period = p.dataset.p; Object.assign(f, periodRange(period, data.today)); drawList(); return; }
+    const h = e.target.closest("button[data-sort]");
+    if (h) {
+      const key = h.dataset.sort;
+      // 새 열은 가나다·앞 차례부터(등록일만 늦은 것부터) · 같은 열을 또 누르면 뒤집는다
+      sort = { key, dir: sort.key === key ? (sort.dir === "asc" ? "desc" : "asc") : key === "date" ? "desc" : "asc" };
+      drawList();
+      el.querySelector(`button[data-sort="${key}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     const d = e.target.closest("button[data-date]");
     if (d) {
       const k = d.dataset.date;

@@ -2118,6 +2118,12 @@ body.ec-cert-on{overflow:hidden}
 .nf-sum{display:flex;align-items:center;gap:8px;min-height:var(--chip);margin-bottom:6px}
 .nf-ct{font-size:14px}
 .nf-ct td{vertical-align:top}
+.nf-ct th{padding:0}
+.nf-ct th:last-child{padding:8px 10px}
+.nf-sort{display:flex;align-items:center;gap:6px;width:100%;min-height:var(--tap);padding:0 10px;border:0;background:none;font-weight:700;cursor:pointer}
+.nf-sort span{color:var(--gray);font-size:11px}
+.nf-sort.on,.nf-sort.on span{color:var(--navy)}
+.nf-sort:focus-visible{outline:3px solid var(--navy);outline-offset:-3px}
 .nf-ct tbody{border-top:2px solid var(--ghost-bd)}
 .nf-ct-acts{display:flex;flex-wrap:wrap;gap:6px;min-width:220px;white-space:normal}
 

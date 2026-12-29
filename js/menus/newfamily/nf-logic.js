@@ -182,6 +182,25 @@ export function periodRange(key, today) {
   return { from: "", to: "" };
 }
 
+// PC 표의 머리글 정렬 — 카드 단위(가족은 함께 움직인다). 이름·상태·전화는 첫 분(본인), 섬김이·전도자는 적힌 첫 분.
+//   상태는 단계 차례(STAGE_ORDER) · 빈칸은 어느 방향이든 맨 아래 · 같으면 등록일 늦은 것부터
+const SORT_VALUE = {
+  date: (c) => c.regDate || "",
+  name: (c) => c.people[0]?.name || "",
+  stage: (c) => { const i = STAGE_ORDER.indexOf(c.people[0]?.stage); return i < 0 ? "" : String(i); },
+  phone: (c) => (c.people[0] ? phonesOf(c.people[0])[0] || "" : ""),
+  helper: (c) => c.people.find((p) => p.helperName)?.helperName || "",
+  guide: (c) => c.guides?.[0]?.name || "",
+};
+export function sortCards(cards, { key = "date", dir = "desc" } = {}) {
+  const value = SORT_VALUE[key] || SORT_VALUE.date, sign = dir === "asc" ? 1 : -1;
+  return [...(cards || [])].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (!x !== !y) return x ? -1 : 1;
+    return sign * x.localeCompare(y, "ko") || String(b.regDate || "").localeCompare(String(a.regDate || ""));
+  });
+}
+
 // 「🗑 카드 지우기」 확인 창 — 수료번호를 드린 분이 있으면 blocked(서버도 confirmed 로 막는다)
 export function cardDeleteAsk(card) {
   const people = card?.people || [];

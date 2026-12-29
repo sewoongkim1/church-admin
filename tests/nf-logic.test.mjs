@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers, phonesOf, filterCards, periodRange }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers, phonesOf, filterCards, periodRange, sortCards }
   from "../js/menus/newfamily/nf-logic.js";
 import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
 import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
@@ -241,4 +241,27 @@ test("periodRange — 전체·이번 달·지난달·올해(해가 바뀌는 1�
   assert.deepEqual(periodRange("last", "2027-01-05"), { from: "2026-12-01", to: "2026-12-31" });
   assert.deepEqual(periodRange("last", "2028-03-01"), { from: "2028-02-01", to: "2028-02-29" });
   assert.deepEqual(periodRange("year", "2026-12-30"), { from: "2026-01-01", to: "2026-12-31" });
+});
+
+const SC = [
+  { id: "a", regDate: "2026-12-06", people: [{ name: "하늘", stage: "class", helperName: "" }], guides: [{ name: "나" }] },
+  { id: "b", regDate: "2026-12-27", people: [{ name: "가람", stage: "before", helperName: "다" }], guides: [] },
+  { id: "c", regDate: "2026-12-13", people: [{ name: "나래", stage: "info", helperName: "" }, { name: "x", helperName: "가" }], guides: [{ name: "가" }] },
+];
+const sorted = (key, dir) => sortCards(SC, { key, dir }).map((c) => c.id).join("");
+
+test("sortCards — 카드 단위 · 이름은 본인 · 상태는 단계 차례", () => {
+  assert.equal(sorted("date", "asc"), "acb");
+  assert.equal(sorted("date", "desc"), "bca");
+  assert.equal(sorted("name", "asc"), "bca");
+  assert.equal(sorted("name", "desc"), "acb");
+  assert.equal(sorted("stage", "asc"), "bac");
+});
+
+test("sortCards — 빈칸은 어느 방향이든 맨 아래 · 원래 배열은 그대로", () => {
+  assert.equal(sorted("helper", "asc"), "cba");
+  assert.equal(sorted("helper", "desc"), "bca");
+  assert.equal(sorted("guide", "asc"), "cab");
+  assert.equal(sorted("guide", "desc"), "acb");
+  assert.equal(SC.map((c) => c.id).join(""), "abc");
 });
