@@ -31,7 +31,7 @@ function cardHtml(c, canWrite) {
 // 읽기만 하는 분(총무·목사님)의 카드 보기 — 카드의 모든 칸
 function viewHtml(r) {
   const c = r.card, kv = (k, v) => (v ? `<div class="nf-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : "");
-  return `<div class="nf-view">${kv("등록일", regText(c.regDate))}${kv("예배", c.service)}${kv("담당 교역자", c.pastor)}
+  return `<div class="nf-view">${kv("등록일", regText(c.regDate))}${kv("예배", c.service)}${kv("담당 섬김이", c.pastor)}
     ${r.people.map((p) => `<div class="nf-view-p"><b>${esc(p.name)}</b> <small>${esc(p.relation || "")}</small>
       ${kv("성별", p.gender)}${kv("생년월일", birthText(p.birth) + (p.birthLunar ? " (음력)" : ""))}${kv("휴대전화", p.phone)}${kv("전화", p.tel)}
       ${kv("세례", BAPTIZED_LABEL[p.baptized] || "")}${kv("수료 대상", p.target ? "예" : "아니오")}</div>`).join("")}

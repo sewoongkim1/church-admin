@@ -43,7 +43,7 @@ function formHtml(f) {
     <input type="hidden" data-f="service" value="${esc(f.service)}">
     <div class="field"><span>예배</span><button type="button" class="pk-field${f.service ? "" : " empty"}" data-service aria-haspopup="dialog" aria-expanded="false">
       <span class="pk-field-v">${esc(f.service || "고르기")}</span><span class="pk-field-x" aria-hidden="true"></span></button></div>
-    ${txt("pastor", "담당 교역자", f.pastor, `maxlength="20"`)}
+    ${txt("pastor", "담당 섬김이", f.pastor, `maxlength="20"`)}
     <div data-people>${f.people.map(personHtml).join("")}</div>
     <button type="button" class="btn wide nf-add" data-add>＋ 가족 한 분 더</button>
     ${txt("address", "주소", f.address, `maxlength="120"`)}
