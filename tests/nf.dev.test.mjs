@@ -308,6 +308,7 @@ test("수료완료 — 운영팀이 처리하고 취소한다(앱 기록에 날�
   assert.ok(p.checks.doneOn);
   got(await call(chief.token, "nfPersonSet", { person_id: W.p1, base: p.updatedAt, completed: false }));
   assert.equal((await stageNow()).stage, "before");
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "DELETE");   // 다음 시험이 새 줄을 넣는다
 });
 
 test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
