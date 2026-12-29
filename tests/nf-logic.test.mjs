@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers, phonesOf }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk, cardHelpers, phonesOf, filterCards, periodRange }
   from "../js/menus/newfamily/nf-logic.js";
 import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
 import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
@@ -210,4 +210,35 @@ test("phonesOf — 휴대전화와 집 전화를 있는 것만, 같은 번호는
   assert.deepEqual(phonesOf({ phone: "", tel: "02-000-0000" }), ["02-000-0000"]);
   assert.deepEqual(phonesOf({ phone: "010-0000-0001", tel: "010-0000-0001" }), ["010-0000-0001"]);
   assert.deepEqual(phonesOf({}), []);
+});
+
+const FC = [
+  { id: "a", regDate: "2026-12-28", people: [{ name: "김새롬", helperName: "이섬김" }, { name: "박가족", helperName: "" }], guides: [{ name: "최전도" }] },
+  { id: "b", regDate: "2026-11-30", people: [{ name: "정하늘", helperName: "한도움" }], guides: [] },
+  { id: "c", regDate: "", people: [], guides: [{ name: "최전도" }] },
+];
+const ids = (f) => filterCards(FC, f).map((c) => c.id).join("");
+
+test("filterCards — 이름 셋은 모두 맞아야 · 가족 이름도 · 띄어쓰기 무시", () => {
+  assert.equal(ids({}), "abc");
+  assert.equal(ids({ name: "가족" }), "a");
+  assert.equal(ids({ name: " 정 하늘 " }), "b");
+  assert.equal(ids({ helper: "도움" }), "b");
+  assert.equal(ids({ guide: "최전" }), "ac");
+  assert.equal(ids({ guide: "최전", name: "새롬" }), "a");
+  assert.equal(ids({ helper: "이섬김", name: "정" }), "");
+});
+
+test("filterCards — 기간은 등록일 · 양 끝 포함 · 기간을 고르면 날짜 없는 카드는 뺀다", () => {
+  assert.equal(ids({ from: "2026-12-28", to: "2026-12-28" }), "a");
+  assert.equal(ids({ from: "2026-11-30" }), "ab");
+  assert.equal(ids({ to: "2026-11-30" }), "b");
+});
+
+test("periodRange — 전체·이번 달·지난달·올해(해가 바뀌는 1월도)", () => {
+  assert.deepEqual(periodRange("all", "2026-12-30"), { from: "", to: "" });
+  assert.deepEqual(periodRange("month", "2026-12-30"), { from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual(periodRange("last", "2027-01-05"), { from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual(periodRange("last", "2028-03-01"), { from: "2028-02-01", to: "2028-02-29" });
+  assert.deepEqual(periodRange("year", "2026-12-30"), { from: "2026-01-01", to: "2026-12-31" });
 });

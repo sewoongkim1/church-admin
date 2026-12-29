@@ -163,6 +163,25 @@ export function groupByCard(cards, people) {
     .sort((a, b) => (a.regDate < b.regDate ? 1 : a.regDate > b.regDate ? -1 : 0));
 }
 
+// 새가족 카드의 거르기 — 이름 셋(새가족 name · 섬김이 helper · 전도자=인도자 guide)은 적은 것이 모두 맞아야 · 띄어쓰기 무시
+//   기간(from·to "YYYY-MM-DD" · 양 끝 포함)은 카드의 등록일. 받는 카드는 groupByCard 의 것 + guides
+export function filterCards(cards, { name = "", helper = "", guide = "", from = "", to = "" } = {}) {
+  const flat = (v) => String(v || "").replace(/\s+/g, "");
+  const has = (list, q) => !flat(q) || list.some((v) => flat(v).includes(flat(q)));
+  return (cards || []).filter((c) => has(c.people.map((p) => p.name), name) && has(c.people.map((p) => p.helperName), helper)
+    && has((c.guides || []).map((g) => g.name), guide)
+    && (!from || (!!c.regDate && c.regDate >= from)) && (!to || (!!c.regDate && c.regDate <= to)));
+}
+export const PERIODS = [{ key: "all", label: "전체" }, { key: "month", label: "이번 달" }, { key: "last", label: "지난달" }, { key: "year", label: "올해" }];
+export function periodRange(key, today) {
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  const day = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);   // 0일 = 앞 달의 끝날
+  if (key === "month") return { from: day(y, m, 1), to: day(y, m + 1, 0) };
+  if (key === "last") return { from: day(y, m - 1, 1), to: day(y, m, 0) };
+  if (key === "year") return { from: `${y}-01-01`, to: `${y}-12-31` };
+  return { from: "", to: "" };
+}
+
 // 「🗑 카드 지우기」 확인 창 — 수료번호를 드린 분이 있으면 blocked(서버도 confirmed 로 막는다)
 export function cardDeleteAsk(card) {
   const people = card?.people || [];

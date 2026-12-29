@@ -2104,7 +2104,22 @@ body.ec-cert-on{overflow:hidden}
   .nf-list,.nf-group[open]{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:var(--gap);align-items:start}
   .nf-group[open] > summary{grid-column:1/-1}
   .nf-list .card,.nf-group .card{margin-bottom:0}
+  .nf-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+  .nf-filters .field{margin-bottom:0;width:170px}
 }
+
+/* 새가족 카드 거르기(이름 셋 · 등록일 기간) · PC 표 */
+.nf-filters{margin-bottom:10px}
+.nf-qs{display:flex;flex-wrap:wrap;gap:8px}
+.nf-qs .field{flex:1 1 100px;min-width:0;margin-bottom:8px}
+.nf-period{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.nf-period .seg{margin:0;flex:1 1 260px;max-width:360px}
+.nf-dates{display:flex;align-items:center;gap:6px}
+.nf-sum{display:flex;align-items:center;gap:8px;min-height:var(--chip);margin-bottom:6px}
+.nf-ct{font-size:14px}
+.nf-ct td{vertical-align:top}
+.nf-ct tbody{border-top:2px solid var(--ghost-bd)}
+.nf-ct-acts{display:flex;flex-wrap:wrap;gap:6px;min-width:220px;white-space:normal}
 
 /* 👤 성도 계정 (2026-10-09 · 성경암송 admin-members 이전) — 검색·수정 폼·변경 이력 */
 .ma-res{display:flex;align-items:center;gap:12px}
