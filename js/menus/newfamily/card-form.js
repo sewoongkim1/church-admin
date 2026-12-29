@@ -25,7 +25,7 @@ function personHtml(p, i) {
     ${txt("phone", "휴대전화", p.phone, `inputmode="tel" maxlength="14" placeholder="010-0000-0000"`)}
     ${first ? txt("tel", "전화(집)", p.tel, `inputmode="tel" maxlength="14"`) : ""}
     <div class="field"><span>세례</span>${seg("baptized", [["yes", "받음"], ["no", "안 받음"], ["unknown", "모름"]], p.baptized)}</div>
-    <div class="field nf-target"><span>수료 대상 <small>(교육 네 번을 받고 등록식에 서실 분 — 아이는 아니오 · 청년·장년은 본인께 여쭤 보세요)</small></span>
+    <div class="field nf-target"><span>수료 대상 <small>(교육을 받고 등록식에 서실 분 — 아이는 아니오 · 청년·장년은 본인께 여쭤 보세요)</small></span>
       ${seg("target", [["true", "예"], ["false", "아니오"]], p.target === null ? "" : String(p.target))}</div>
   </fieldset>`;
 }

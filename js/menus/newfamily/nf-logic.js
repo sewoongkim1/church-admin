@@ -6,19 +6,18 @@ export const KIND_LABEL = { greeter: "영접팀", lead: "정착팀 총무", help
 export const KIND_OPTIONS = [
   { value: "greeter", label: "영접팀", hint: "카드 넣기 · 사진" },
   { value: "lead", label: "정착팀 총무", hint: "섬김이 배정" },
-  { value: "helper", label: "섬김이", hint: "맡은 새가족 교육 기록" },
-  { value: "pastor", label: "새가족 목사님", hint: "목사님 교육 · 보고서 · 교구 배정" },
+  { value: "helper", label: "섬김이", hint: "맡은 새가족 · 교육 체크는 성경암송 앱에서" },
+  { value: "pastor", label: "새가족 목사님", hint: "교육 상태 확인 · 교구 배정" },
 ];
 export const SERVICES = ["1부", "2부", "3부", "찬양", "수요", "그 밖"];
 export const BAPTIZED_LABEL = { yes: "받음", no: "안 받음", unknown: "모름" };
 // 현황 화면의 묶음 차례 — 누군가 할 일이 있는 단계가 위로
-export const STAGE_ORDER = ["wait_helper", "learning", "wait_class", "wait_report", "wait_parish", "registered", "stopped", "done", "info"];
+export const STAGE_ORDER = ["wait_helper", "ready", "learning", "wait_parish", "parish", "registered", "stopped", "done", "info"];
 export const STAGE_HINT = {
-  wait_helper: "정착팀 총무가 섬김이를 정해 주세요", learning: "섬김이 교육 네 번", wait_class: "새가족 목사님 교육을 기다려요",
-  wait_report: "섬김이가 보고서를 보낼 차례예요", wait_parish: "목사님이 교구를 정할 차례예요", registered: "등록식을 기다려요",
+  wait_helper: "정착팀 총무가 섬김이를 정해 주세요", ready: "섬김이가 앱에서 「교육진행중」을 체크하면 올라가요", learning: "섬김이 교육 중",
+  wait_parish: "교구를 정할 차례예요", parish: "등록식을 기다려요", registered: "앱에서 「등록완료」를 체크한 분",
   stopped: "멈춘 분", done: "등록식을 마친 분", info: "수료 대상이 아닌 분(정보만)",
 };
-export const LESSONS = 4;
 
 const WORDS = {
   "not-assigned": "맡은 일이 아니에요",
@@ -37,10 +36,9 @@ const WORDS = {
   "too-many": "한 카드에 사람은 8분, 인도자는 2분까지예요",
   "self-and-guide": "「스스로 오심」이면 인도자를 비워 주세요",
   changed: "그사이 다른 분이 고쳤어요 — 새로 불러올게요",
-  "has-progress": "섬김이가 배정됐거나 교육 기록이 있는 분은 카드에서 뺄 수 없어요",
+  "has-progress": "섬김이가 배정됐거나 교육 체크가 있는 분은 카드에서 뺄 수 없어요",
   "not-target": "수료 대상이 아닌 분이에요",
   stopped: "멈춘 분이에요 — 먼저 「멈춤 풀기」를 해 주세요",
-  sent: "보고서를 보낸 뒤에는 바꿀 수 없어요",
   resting: "쉬는 중인 섬김이예요",
   "helper-taken": "그 섬김이 줄은 다른 계정과 이어져 있어요",
   "no-kind": "하는 일을 하나 이상 골라 주세요",
@@ -50,18 +48,14 @@ const WORDS = {
   "too-big": "사진이 너무 커요 — 다시 찍어 주세요",
   "no-photo": "아직 사진이 없어요",
   "bad-which": "잘못된 요청이에요",
-  "has-lessons": "교육 기록이 있는 분이에요",
   confirmed: "수료번호를 드린 분은 바꿀 수 없어요",
   "bad-id": "잘못된 요청이에요 — 새로 불러와 주세요",
   already: "이미 확정한 등록식이에요 — 새로 불러와 주세요",
   empty: "참석으로 표시한 분이 없어요",
   "bad-input": "잘못된 요청이에요 — 새로 불러와 주세요",
-  "same-day": "그날은 이미 적었어요 — 한 날에 교육은 한 번이에요",
-  "no-helper": "섬김이가 아직 정해지지 않았어요",
-  "class-done": "목사님 교육을 마친 뒤에는 줄을 지울 수 없어요 (고치기는 돼요)",
-  "not-ready": "아직 그 차례가 아니에요 — 새로 불러와 주세요",
-  "no-note": "섬김이께 전할 한마디를 적어 주세요",
-  "has-parish": "교구를 정한 뒤에는 돌려보낼 수 없어요",
+  "not-ready": "교육완료를 체크한 분부터 교구를 정할 수 있어요",
+  finished: "교육을 마친 분은 섬김이를 바꿀 수 없어요",
+  "has-checks": "교육 체크가 있는 분이에요",
   "bad-parish": "교구를 목록에서 골라 주세요 (예: 믿음-35)",
 };
 export const nfWord = (code) => WORDS[code] || "";
@@ -141,15 +135,19 @@ export function personLine(p) {
   return [p.relation && p.relation !== "본인" ? p.relation : "", p.gender, p.ageBand, p.service, reg].filter(Boolean).join(" · ");
 }
 export const guideLine = (p) => ((p.guides || []).length ? "인도 " + p.guides.map((g) => (g.mok ? `${g.name}(${g.mok})` : g.name)).join(", ") : "");
-export const stageText = (p) => (p.stage === "learning" ? `교육 중 ${p.lessons}/${LESSONS}` : p.stageLabel || "");
+export const stageText = (p) => p.stageLabel || "";
 
-// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 교육 중은 소식 없는 분이 위로 · 이름 찾기(q)
-export function groupByStage(people, q = "") {
+// 앱에서 체크한 것 — 「교육완료 10.12 · 통합교육신청 10.09」
+const CHECK_NAMES = [["learningOn", "교육진행중"], ["doneOn", "교육완료"], ["classOn", "통합교육신청"], ["registeredOn", "등록완료"]];
+export const checkLine = (p) => CHECK_NAMES.filter(([k]) => p.checks?.[k])
+  .map(([k, name]) => `${name} ${p.checks[k].slice(5, 7)}.${p.checks[k].slice(8, 10)}`).join(" · ");
+
+// 단계별 묶음 — STAGE_ORDER 차례 · 비어 있는 단계는 뺀다 · 이름 찾기(q) · onlyClass = 통합교육신청한 분만
+export function groupByStage(people, q = "", onlyClass = false) {
   const k = String(q || "").trim();
-  const list = k ? (people || []).filter((p) => String(p.name || "").includes(k)) : people || [];
+  const list = (people || []).filter((p) => (!k || String(p.name || "").includes(k)) && (!onlyClass || !!p.checks?.classOn));
   return STAGE_ORDER.map((stage) => {
     const ps = list.filter((p) => p.stage === stage);
-    if (stage === "learning") ps.sort((a, b) => Number(b.quiet) - Number(a.quiet));
     return { stage, label: ps[0]?.stageLabel || stage, hint: STAGE_HINT[stage] || "", people: ps };
   }).filter((g) => g.people.length);
 }
@@ -182,25 +180,6 @@ export function shrinkSize(w, h, max = 1600) {
   return { w: Math.round(w * k), h: Math.round(h * k) };
 }
 
-// ── 교육 기록(= 섬김이 보고서) ───────────────────────────────────────────
-// 줄 이름 — 교육 줄은 「첫째 만남」…「넷째 만남」(날짜 차례), 덧붙인 줄은 「덧붙임」
-const NTH = ["첫째", "둘째", "셋째", "넷째"];
-export function lessonTitle(l, all, i) {
-  if (l.kind !== "lesson") return "덧붙임";
-  const n = all.slice(0, i + 1).filter((x) => x.kind === "lesson").length;
-  return `${NTH[n - 1] || n + "째"} 만남`;
-}
-// 창 위의 한 줄 안내 — 지금 누가 무엇을 할 차례인지(서버가 준 canWrite·canSend·canPastor 와 단계로)
-export function recordHint(r) {
-  const p = r.person || {};
-  if (p.stage === "learning") return r.canWrite ? `교육한 날마다 한 줄씩 적어 주세요 (${p.lessons}/${LESSONS})` : `섬김이 교육 중이에요 (${p.lessons}/${LESSONS})`;
-  if (p.stage === "wait_class") return r.canPastor ? "섬김이 교육 네 번을 마쳤어요 — 목사님 교육에 오시면 참석으로 표시해 주세요" : "네 번을 다 채웠어요 — 새가족 목사님 교육을 기다려요";
-  if (p.stage === "wait_report") return r.canSend ? "목사님 교육까지 마쳤어요 — 줄을 한 번 훑어보고 목사님께 보내 주세요" : "섬김이가 보고서를 보낼 차례예요";
-  if (p.stage === "wait_parish") return r.canPastor ? "보고서가 왔어요 — 읽어 보시고 교구를 정해 주세요" : "목사님께 보냈어요 — 줄은 이제 고칠 수 없어요";
-  if (p.stage === "registered") return "교구 배정까지 끝났어요 — 등록식을 기다려요";
-  return "";
-}
-
 // ── 등록식 ───────────────────────────────────────────────────────────────
 // 「교구 배정 뒤 12일째」 — 후보가 얼마나 기다리셨는지(교구를 정한 날부터 · 한국 날짜)
 export function waitDays(parishAt, today) {
@@ -224,12 +203,13 @@ export function confirmText({ count, away, nextNo }) {
 // ── 통계 ─────────────────────────────────────────────────────────────────
 // 「등록」을 세는 기준 날짜 — 서버 nf-rules.ts NF_BASES 와 같은 값(시험이 본다)
 export const BASIS_OPTIONS = [
-  { value: "card", label: "카드를 쓴 날", hint: "그해에 오신 분 가운데 몇 분이 교구 배정까지 가셨는지" },
-  { value: "parish", label: "교구가 배정된 날", hint: "그해에 등록 절차(교구 배정)를 마친 분" },
+  { value: "registered", label: "등록완료를 체크한 날", hint: "그해에 앱에서 등록완료를 체크한 분" },
+  { value: "card", label: "카드를 쓴 날", hint: "그해에 오신 분 가운데 몇 분이 등록완료까지 가셨는지" },
+  { value: "parish", label: "교구가 배정된 날", hint: "그해에 교구를 배정한 분" },
   { value: "ceremony", label: "등록식 날", hint: "그해 등록식에서 수료번호를 받은 분" },
 ];
 // 표의 「등록」 칸 이름 — 기준에 따라
-export const DONE_LABEL = { card: "교구 배정까지", parish: "교구 배정", ceremony: "등록식" };
+export const DONE_LABEL = { registered: "등록완료", card: "등록완료", parish: "교구 배정", ceremony: "등록식" };
 // 「63%」 — 수료 대상이 없으면 빈칸
 export const rateText = (done, target) => (target > 0 ? `${Math.round((done / target) * 100)}%` : "");
 // 해 고르기 — 숫자가 있는 해 + 지금 보는 해 + 올해 · 늦은 해부터

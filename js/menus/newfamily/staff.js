@@ -147,7 +147,7 @@ export async function render(el, { call }) {
       } else if (act === "remove") {
         const m = data.team.find((x) => x.id === card.dataset.mid);
         if (!m) return;
-        if (!(await dialog({ title: `${m.name} 님을 뺄까요?`, text: "새가족 메뉴가 그분께 보이지 않게 돼요. 섬김이 명단의 줄과 적어 둔 교육 기록은 그대로 남아요.", ok: "빼기", danger: true }))) return;
+        if (!(await dialog({ title: `${m.name} 님을 뺄까요?`, text: "새가족 메뉴가 그분께 보이지 않게 돼요. 섬김이 명단의 줄과 배정은 그대로 남아요.", ok: "빼기", danger: true }))) return;
         const r = await call("nfStaffSet", { member_id: m.id, kinds: [] });
         done = true;
         toast(r.ok ? "뺐어요" : failText(r));

@@ -1,6 +1,8 @@
 // 새가족 — 순수 규칙(2026-10-07 · 설계 v2 성경암송 저장소 docs/superpowers/specs/2026-10-07-newfamily-design.md)
 //   서버(nf-db.ts)와 시험(tests/nf-rules.test.mjs)이 같은 파일을 읽는다 — Deno 전용 API·원격 import 금지 · enum 금지.
-//   ⚠️ 단계는 저장하지 않는다 — stageOf 한 곳이 사실(배정·교육 줄 수·목사님 교육·보고서·교구·수료번호)에서 읽는다(§3).
+//   ⚠️ 단계는 저장하지 않는다 — stageOf 한 곳이 사실(배정·앱의 교육 체크·교구·수료번호)에서 읽는다.
+//   교육 기록은 성경암송 앱 「새가족 → 교육현황」의 체크가 원본이다(표 nf_app_checks · 친구 2026-12-29).
+//   흐름: 교육완료 → 교구 배정 → 등록식. 통합교육신청(= 목사님 교육)은 표시일 뿐 흐름을 막지 않는다.
 //   ⚠️ 응답 칸 지도(personOut·cardOut)에 member_id·auth_user_id·교인ID 를 싣지 않는다. 섬김이는 nf_helpers.id 와 이름으로만.
 //   ⚠️ 새가족은 아직 교인이 아닌 분이다 — 하는 일(kind)마다 보는 칸이 다르다(§2-2). 칸을 더할 때 personOut 의 갈래를 꼭 지나게.
 import { norm } from "./authz.ts";
@@ -9,26 +11,24 @@ export const NF_KINDS = ["greeter", "lead", "helper", "pastor"] as const;
 export const NF_KIND_LABEL: Record<string, string> = { greeter: "영접팀", lead: "정착팀 총무", helper: "섬김이", pastor: "새가족 목사님" };
 export const NF_SERVICES = ["1부", "2부", "3부", "찬양", "수요", "그 밖"] as const;
 export const NF_BAPTIZED = ["yes", "no", "unknown"] as const;
-export const NF_LESSONS = 4;          // 섬김이 교육 횟수(주가 아니라 횟수 · 친구 2026-10-07)
-export const NF_QUIET_DAYS = 21;      // 「3주 넘게 소식 없는 분」
 export const NF_PEOPLE_MAX = 8;       // 카드 한 장의 사람 수(본인 + 가족)
 export const NF_GUIDES_MAX = 2;       // 인도자 — 종이 카드에 두 줄
 
-export const NF_STAGES = ["info", "stopped", "done", "registered", "wait_parish", "wait_report", "wait_class", "learning", "wait_helper"] as const;
+export const NF_STAGES = ["info", "stopped", "registered", "done", "parish", "wait_parish", "learning", "ready", "wait_helper"] as const;
 export const NF_STAGE_LABEL: Record<string, string> = {
-  info: "정보만", stopped: "멈춤", done: "등록식 마침", registered: "등록 완료", wait_parish: "교구 배정 기다림",
-  wait_report: "보고서 기다림", wait_class: "목사님 교육 기다림", learning: "교육 중", wait_helper: "배정 기다림",
+  info: "정보만", stopped: "멈춤", registered: "등록 완료", done: "등록식 마침", parish: "교구 배정됨", wait_parish: "교구 배정 기다림",
+  learning: "교육진행중", ready: "교육 시작 전", wait_helper: "배정 기다림",
 };
 // 다음 차례 — 화면이 「누가 할 일인지」를 보인다
 export const NF_STAGE_TURN: Record<string, string> = {
-  info: "", stopped: "chief", done: "", registered: "chief", wait_parish: "pastor",
-  wait_report: "helper", wait_class: "pastor", learning: "helper", wait_helper: "lead",
+  info: "", stopped: "chief", registered: "chief", done: "", parish: "chief", wait_parish: "pastor",
+  learning: "helper", ready: "helper", wait_helper: "lead",
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 이름·소속에 못 쓰는 글자(postgrest .in() 이 이스케이프하지 않는다 — CLAUDE.md 함정)
 export const NF_BAD = /["\\,()|]/;
-const LIMITS = { name: 20, relation: 10, address: 120, car_no: 20, note: 500, pastor: 20, mok: 20, content: 1000, lnote: 300, reason: 120, parish: 20 };
+const LIMITS = { name: 20, relation: 10, address: 120, car_no: 20, note: 500, pastor: 20, mok: 20, reason: 120, parish: 20 };
 
 export const kstDate = (ms: number = Date.now()): string => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 
@@ -51,27 +51,20 @@ export function phoneOf(v: unknown): string | null {
 
 // ── 단계(§3) ─────────────────────────────────────────────────────────────
 export type NfPerson = {
-  target: boolean; helper_id?: string | null; pastor_class_on?: string | null; report_sent_at?: string | null;
-  parish?: string | null; cert_no?: string | null; stopped_at?: string | null;
+  target: boolean; helper_id?: string | null; parish?: string | null; cert_no?: string | null; stopped_at?: string | null;
 };
-// lessons = 그분의 kind='lesson' 줄 수(extra 는 세지 않는다)
-export function stageOf(p: NfPerson, lessons: number): string {
+// 성경암송 앱의 체크 한 줄(nf_app_checks) — 날짜가 있으면 체크된 것
+export type NfCheck = { learning_on?: string | null; done_on?: string | null; class_on?: string | null; registered_on?: string | null };
+export const hasCheck = (c?: NfCheck | null): boolean => !!(c && (c.learning_on || c.done_on || c.class_on || c.registered_on));
+export function stageOf(p: NfPerson, c?: NfCheck | null): string {
   if (!p.target) return "info";
   if (p.stopped_at) return "stopped";
+  if (c?.registered_on) return "registered";
   if (p.cert_no) return "done";
-  if (p.parish) return "registered";
-  if (p.report_sent_at) return "wait_parish";
-  if (p.pastor_class_on) return "wait_report";
-  if (p.helper_id && lessons >= NF_LESSONS) return "wait_class";
-  if (p.helper_id) return "learning";
-  return "wait_helper";
-}
-
-// 「3주 넘게 소식 없는 분」 — 교육 중인데 마지막 만남(없으면 배정한 날)이 21일보다 앞
-export function isQuiet(stage: string, lastOn: string | null | undefined, today: string): boolean {
-  if (stage !== "learning" || !lastOn || !isDate(lastOn.slice(0, 10)) || !isDate(today)) return false;
-  const gap = (Date.parse(today + "T00:00:00Z") - Date.parse(lastOn.slice(0, 10) + "T00:00:00Z")) / 86400000;
-  return gap > NF_QUIET_DAYS;
+  if (p.parish) return "parish";
+  if (c?.done_on) return "wait_parish";
+  if (c?.learning_on) return "learning";
+  return p.helper_id ? "ready" : "wait_helper";
 }
 
 // ── 누가 무엇을(§2-2) ────────────────────────────────────────────────────
@@ -84,9 +77,6 @@ export const canCardWrite = (v: NfView) => v.chief || has(v, "greeter");
 export const canAssign = (v: NfView) => v.chief || has(v, "lead");
 export const canPastor = (v: NfView) => v.chief || has(v, "pastor");
 const isMine = (v: NfView, p: { helper_id?: string | null }) => has(v, "helper") && !!v.helperId && p.helper_id === v.helperId;
-// 교육 줄의 내용·보고서 — 운영팀·목사님·그분의 섬김이만(영접팀·총무는 몇 번째인지만)
-export const canLessonRead = (v: NfView, p: { helper_id?: string | null }) => v.chief || has(v, "pastor") || isMine(v, p);
-export const canLessonWrite = (v: NfView, p: { helper_id?: string | null }) => v.chief || isMine(v, p);
 // 명단 범위 — all: 모든 분 · mine: 내게 배정된 분만 · none: 볼 것이 없다
 export function listScope(v: NfView): "all" | "mine" | "none" {
   if (canCardRead(v)) return "all";
@@ -187,41 +177,11 @@ export function dupKey(name: unknown, phone: unknown): string {
   return n && d.length >= 4 ? `${n}|${d.slice(-4)}` : "";
 }
 
-// ── 교육 줄(§3) ──────────────────────────────────────────────────────────
-// 줄 하나 → DB 줄. 앞날은 안 된다. 내용은 비어도 된다(「오늘 만났어요」만 누르고 나중에 적는 분).
-export function checkLesson(x: any, today: string): { ok: true; row: { met_on: string; content: string; note: string } } | Fail {
-  const o = x && typeof x === "object" ? x : {};
-  const on = norm(o.met_on) || today;
-  if (!isDate(on) || on > today) return { ok: false, error: "bad-date" };
-  const content = (o.content ?? "").toString().normalize("NFC").trim();
-  const note = norm(o.note);
-  if (tooLong(content, "content") || tooLong(note, "lnote")) return { ok: false, error: "too-long" };
-  return { ok: true, row: { met_on: on, content, note } };
-}
-// 새 줄의 종류 — 네 번까지는 교육(lesson), 그 뒤는 덧붙인 줄(extra · 횟수에 안 든다)
-export const lessonKindFor = (lessons: number): "lesson" | "extra" => (lessons < NF_LESSONS ? "lesson" : "extra");
-// 줄을 적거나 고칠 수 있나 — 섬김이가 배정돼 있어야 하고, 보고서를 보낸 뒤에는 잠긴다(운영팀은 예외 없음 — 목사님이 돌려보내야 풀린다)
-export function lessonGate(p: NfPerson): string | null {
-  if (!p.target) return "not-target";
-  if (!p.helper_id) return "no-helper";
-  if (p.report_sent_at) return "sent";
-  return null;
-}
-// 목사님 교육 참석 표시 — 교육 네 번이 찬 분만 · 보고서를 보낸 뒤에는 풀 수 없다
-export function classGate(p: NfPerson, lessons: number, on: boolean): string | null {
-  if (!p.target) return "not-target";
-  if (on) return lessons >= NF_LESSONS && p.helper_id ? null : "not-ready";
-  return p.report_sent_at ? "sent" : null;
-}
-// 보고서 보내기 — 목사님 교육을 마친 분만
-export function reportGate(p: NfPerson): string | null {
-  if (!p.pastor_class_on) return "not-ready";
-  return p.report_sent_at ? "sent" : null;
-}
-// 교구 배정 — 보고서가 온 분만 · 수료번호를 드린 뒤에는 못 바꾼다
-export function parishGate(p: NfPerson): string | null {
+// ── 교구 배정 — 교육완료(또는 등록완료)를 체크한 분부터 · 수료번호를 드린 뒤에는 못 바꾼다 ──────────────
+export function parishGate(p: NfPerson, c?: NfCheck | null): string | null {
   if (p.cert_no) return "confirmed";
-  return p.report_sent_at ? null : "not-ready";
+  if (!p.target) return "not-target";
+  return p.parish || c?.done_on || c?.registered_on ? null : "not-ready";
 }
 
 // ── 등록식(§4) ───────────────────────────────────────────────────────────
@@ -238,48 +198,42 @@ export function ageBand(birth: string | null | undefined, today: string): string
   return age >= 80 ? "80대 이상" : `${Math.floor(age / 10) * 10}대`;
 }
 
-// 한 분 — view 에 따라 칸이 다르다. extra = { lessons(수), lastOn, helperName, guides([{name,mok}]), card }
+// 한 분 — view 에 따라 칸이 다르다. extra = { check(nf_app_checks 줄), helperName, guides([{name,mok}]), card }
 export function personOut(p: any, v: NfView, extra: any, today: string): Record<string, unknown> {
-  const lessons = Number(extra?.lessons || 0);
-  const stage = stageOf(p, lessons);
+  const c: NfCheck | null = extra?.check || null;
+  const stage = stageOf(p, c);
   const base: Record<string, unknown> = {
     id: p.id, cardId: p.card_id, relation: p.relation, name: p.name, target: p.target === true,
-    stage, stageLabel: NF_STAGE_LABEL[stage], turn: NF_STAGE_TURN[stage], lessons,
-    quiet: isQuiet(stage, extra?.lastOn || p.assigned_at, today),
+    stage, stageLabel: NF_STAGE_LABEL[stage], turn: NF_STAGE_TURN[stage],
+    checks: { learningOn: c?.learning_on || null, doneOn: c?.done_on || null, classOn: c?.class_on || null, registeredOn: c?.registered_on || null },
     helperId: p.helper_id || null, helperName: extra?.helperName || "",
     guides: (extra?.guides || []).map((g: any) => ({ name: g.name, mok: g.mok || "" })),
     regDate: extra?.card?.reg_date || null,
   };
   if (!canCardRead(v)) {
-    // 섬김이 — 이름·전화·인도자·몇 번째인지만(주소·차량·생일·가족·사진 없음)
+    // 섬김이 — 이름·전화·인도자·체크만(주소·차량·생일·가족·사진 없음)
     return { ...base, phone: p.phone || "", gender: p.gender || "", ageBand: ageBand(p.birth, today) };
   }
   return {
     ...base, gender: p.gender || "", birth: p.birth || null, birthLunar: p.birth_lunar === true, ageBand: ageBand(p.birth, today),
     phone: p.phone || "", tel: p.tel || "", baptized: p.baptized || "unknown",
     service: extra?.card?.service || "", address: extra?.card?.address || "",
-    pastorClassOn: p.pastor_class_on || null, reportSentAt: p.report_sent_at || null,
     parish: p.parish || "", parishAt: p.parish_at || null, certNo: p.cert_no || "",
     stoppedAt: p.stopped_at || null, stopReason: p.stop_reason || "", waitNote: p.wait_note || "",
     updatedAt: p.updated_at || null,
   };
 }
 
-// 교육 줄 — 내용은 canLessonRead 인 분에게만(서버가 부르기 전에 본다). written = 쓴 섬김이 이름
-export const lessonOut = (l: any, written: string): Record<string, unknown> => ({
-  id: l.id, kind: l.kind, metOn: l.met_on, content: l.content || "", note: l.note || "", writtenBy: written || "", updatedAt: l.updated_at || null,
-});
-
 // ── 통계(§1 「세는 기준 날짜를 고른다」 · 친구 2026-10-07 — 보는 기준이 그때그때 다르다) ───────────────
-// 기준 셋: card = 카드를 쓴 날 · parish = 교구가 배정된 날 · ceremony = 등록식 날.
+// 기준 넷: registered = 앱에서 등록완료를 체크한 날(기본 · 친구 2026-12-29) · card = 카드를 쓴 날 · parish = 교구가 배정된 날 · ceremony = 등록식 날.
 //   「오신 분」·「수료 대상」은 늘 카드를 쓴 날로 센다. 「등록」만 기준을 따른다:
-//     card     → 교구 배정까지 끝난 분을 **카드를 쓴 날**에(그해 오신 분 가운데 몇 분이 등록까지 가셨나)
-//     parish   → 교구 배정까지 끝난 분을 **교구가 배정된 날**에(그해에 등록 절차를 마친 분)
-//     ceremony → 수료번호를 받은 분을 **등록식 날**에
-//   12월에 카드를 쓰고 이듬해 1월에 교구가 배정된 분은 card 로는 앞의 해, parish 로는 뒤의 해에 들어간다.
+//     registered → 등록완료를 체크한 분을 **체크한 날**에
+//     card       → 등록완료를 체크한 분을 **카드를 쓴 날**에(그해 오신 분 가운데 몇 분이 등록까지 가셨나)
+//     parish     → 교구를 배정한 분을 **교구가 배정된 날**에
+//     ceremony   → 수료번호를 받은 분을 **등록식 날**에
 // ⚠️ 응답은 숫자와 교구·섬김이 이름뿐이다 — 새가족의 이름·전화·번호를 싣지 않는다.
-export const NF_BASES = ["card", "parish", "ceremony"] as const;
-export const NF_BASIS_LABEL: Record<string, string> = { card: "카드를 쓴 날", parish: "교구가 배정된 날", ceremony: "등록식 날" };
+export const NF_BASES = ["registered", "card", "parish", "ceremony"] as const;
+export const NF_BASIS_LABEL: Record<string, string> = { registered: "등록완료를 체크한 날", card: "카드를 쓴 날", parish: "교구가 배정된 날", ceremony: "등록식 날" };
 // timestamptz → 한국 날짜
 export const kstDay = (iso: string | null | undefined): string => {
   if (!iso) return "";
@@ -294,11 +248,11 @@ type StatIn = {
   cards: Map<string, any>;             // id → { reg_date, self_come }
   guides: Map<string, any[]>;          // card_id → [{ mok }]
   ceremonies: Map<string, string>;     // id → held_on
-  lessons: Map<string, number>;        // person_id → 교육 줄 수
+  checks: Map<string, NfCheck>;        // person_id → 앱의 체크
   helpers: Map<string, string>;        // helper id → 이름
 };
 export function buildStats(d: StatIn, basis: string, year: number) {
-  const b = (NF_BASES as readonly string[]).includes(basis) ? basis : "card";
+  const b = (NF_BASES as readonly string[]).includes(basis) ? basis : "registered";
   const months = new Map<string, { came: number; target: number; done: number }>();
   const cell = (ym: string) => {
     let c = months.get(ym);
@@ -306,17 +260,16 @@ export function buildStats(d: StatIn, basis: string, year: number) {
     return c;
   };
   const stages: Record<string, number> = {};
-  const stopAt = [0, 0, 0, 0, 0];
   const byParish = new Map<string, number>(), byGuide = new Map<string, number>();
   const helper = new Map<string, { assigned: number; done: number }>();
   const y = String(year);
   for (const p of d.people) {
     const card = d.cards.get(String(p.card_id));
     const reg = String(card?.reg_date || "");
-    const n = d.lessons.get(String(p.id)) ?? 0;
-    const st = stageOf(p, n);
+    const ck = d.checks.get(String(p.id));
+    const regOn = String(ck?.registered_on || "");
+    const st = stageOf(p, ck);
     stages[st] = (stages[st] ?? 0) + 1;
-    if (st === "stopped") stopAt[Math.min(n, NF_LESSONS)]++;
     if (reg) {
       const c = cell(reg.slice(0, 7));
       c.came++;
@@ -324,10 +277,11 @@ export function buildStats(d: StatIn, basis: string, year: number) {
     }
     // 「등록」을 세는 날 — 기준에 따라
     const doneOn = b === "ceremony" ? (p.cert_no ? String(d.ceremonies.get(String(p.ceremony_id)) || "") : "")
-      : p.parish ? (b === "parish" ? kstDay(p.parish_at) : reg) : "";
+      : b === "parish" ? (p.parish ? kstDay(p.parish_at) : "")
+      : b === "card" ? (regOn ? reg : "") : regOn;
     if (doneOn) {
       cell(doneOn.slice(0, 7)).done++;
-      if (doneOn.startsWith(y)) { const g = parishGroup(p.parish) || "모름"; byParish.set(g, (byParish.get(g) ?? 0) + 1); }
+      if (doneOn.startsWith(y)) { const g = parishGroup(p.parish) || "미배정"; byParish.set(g, (byParish.get(g) ?? 0) + 1); }
     }
     // 전도 교구 — 그해에 오신 수료 대상을 인도자의 목장(교구)으로. 인도자가 둘이면 반씩.
     if (p.target && reg.startsWith(y)) {
@@ -338,7 +292,7 @@ export function buildStats(d: StatIn, basis: string, year: number) {
     if (p.helper_id && p.target) {
       const k = String(p.helper_id), h = helper.get(k) ?? { assigned: 0, done: 0 };
       h.assigned++;
-      if (p.parish) h.done++;
+      if (regOn) h.done++;
       helper.set(k, h);
     }
   }
@@ -355,7 +309,7 @@ export function buildStats(d: StatIn, basis: string, year: number) {
     basis: b, basisLabel: NF_BASIS_LABEL[b], year,
     years: [...years.entries()].map(([yy, c]) => ({ year: Number(yy), ...c })).sort((a, b2) => a.year - b2.year),
     months: ms.filter((m) => m.ym.startsWith(y)),
-    stages, stopAt,
+    stages,
     byParish: list(byParish), byGuide: list(byGuide),
     helpers: [...helper.entries()].map(([id, h]) => ({ name: d.helpers.get(id) ?? "", ...h }))
       .sort((a, b2) => b2.assigned - a.assigned || a.name.localeCompare(b2.name, "ko")),

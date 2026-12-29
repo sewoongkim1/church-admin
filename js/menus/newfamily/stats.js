@@ -10,7 +10,7 @@ import { nfWord, BASIS_OPTIONS, DONE_LABEL, rateText, statsSheet, yearOptions, S
 
 const TITLE = `<h2 class="page-title">📊 새가족 통계</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
-const STAGE_NAME = { wait_helper: "배정 기다림", learning: "교육 중", wait_class: "목사님 교육 기다림", wait_report: "보고서 기다림", wait_parish: "교구 배정 기다림",
+const STAGE_NAME = { wait_helper: "배정 기다림", ready: "교육 시작 전", learning: "교육진행중", wait_parish: "교구 배정 기다림", parish: "교구 배정됨",
   registered: "등록 완료", stopped: "멈춤", done: "등록식 마침", info: "정보만" };
 
 const table = (head, rows, cls = "") => `<div class="nf-tw"><table class="nf-t ${cls}"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
@@ -18,7 +18,7 @@ const table = (head, rows, cls = "") => `<div class="nf-tw"><table class="nf-t $
 
 export async function render(el, { call }) {
   el.innerHTML = TITLE + `<p class="empty">불러오는 중…</p>`;
-  let basis = "card", year = null, d = null;
+  let basis = "registered", year = null, d = null;
 
   const load = async () => {
     const r = await call("nfStats", { basis, ...(year ? { year } : {}) });
@@ -47,11 +47,9 @@ export async function render(el, { call }) {
       <div class="acts nf-top"><button type="button" class="btn" data-act="xlsx" ${d.years.length ? "" : "disabled"}>⬇ 엑셀로 받기</button></div>
       <h3 class="nf-h3">지금 어디에 계신가</h3>
       ${stageRows.length ? table(["단계", "분"], stageRows, "narrow") : `<p class="empty">아직 새가족이 없어요</p>`}
-      ${d.stopAt.some((n) => n) ? `<h3 class="nf-h3">멈추신 분 — 교육 몇 번째에서</h3>
-        ${table(["교육 횟수", "분"], d.stopAt.map((n, i) => [i === 0 ? "한 번도 못 함" : `${i}번 한 뒤`, n]).filter((r) => r[1]), "narrow")}` : ""}
       ${d.byParish.length ? `<h3 class="nf-h3">${esc(String(d.year))}년 편성 교구 <small class="muted">(${esc(done)} 기준)</small></h3>${table(["교구", "분"], d.byParish.map((x) => [x.name, x.n]), "narrow")}` : ""}
       ${d.byGuide.length ? `<h3 class="nf-h3">${esc(String(d.year))}년 전도 교구 <small class="muted">(그해 오신 수료 대상 · 인도자가 두 분이면 반씩)</small></h3>${table(["교구", "분"], d.byGuide.map((x) => [x.name, x.n]), "narrow")}` : ""}
-      ${d.helpers.length ? `<h3 class="nf-h3">섬김이마다 <small class="muted">(지금까지 모두)</small></h3>${table(["섬김이", "맡은 분", "교구 배정까지"], d.helpers.map((h) => [h.name, h.assigned, h.done]))}` : ""}`;
+      ${d.helpers.length ? `<h3 class="nf-h3">섬김이마다 <small class="muted">(지금까지 모두)</small></h3>${table(["섬김이", "맡은 분", "등록완료"], d.helpers.map((h) => [h.name, h.assigned, h.done]))}` : ""}`;
   };
 
   if (!(await load())) return;

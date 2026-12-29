@@ -98,7 +98,7 @@ export const MENUS = [
   //   새가족 운영팀(newfamily) = 전부 · 새가족 섬김(nfteam) = 영접팀·정착팀 총무·섬김이·목사님 — 하는 일과 자기 줄은 서버 nf-db.ts 가 본다(not-assigned).
   { id: "nf-card", group: "새가족 관리", icon: "🌱", label: "새가족 카드", desc: "등록카드 넣기·고치기 · 카드 사진 · 환영 사진",
     roles: ["newfamily", "nfteam"], load: () => import("./newfamily/cards.js") },
-  { id: "nf-board", group: "새가족 관리", icon: "👣", label: "새가족 현황", desc: "한 분마다 지금 몇째 걸음인지 · 섬김이 배정 · 교육 기록 · 목사님 교육 · 교구 배정",
+  { id: "nf-board", group: "새가족 관리", icon: "👣", label: "새가족 현황", desc: "한 분마다 지금 몇째 걸음인지 · 섬김이 배정 · 교육 상태 · 교구 배정",
     roles: ["newfamily", "nfteam"], load: () => import("./newfamily/board.js") },
   { id: "nf-ceremony", group: "새가족 관리", icon: "🎉", label: "등록식", desc: "후보에서 골라 명단 만들기 · 확정하면 수료번호 · 엑셀",
     role: "newfamily", load: () => import("./newfamily/ceremony.js") },

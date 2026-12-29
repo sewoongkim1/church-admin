@@ -1,18 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, lessonTitle, recordHint, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet }
   from "../js/menus/newfamily/nf-logic.js";
-import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_LESSONS, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
-import { SERVICES, LESSONS } from "../js/menus/newfamily/nf-logic.js";
+import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
+import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
 
-test("화면과 서버의 목록이 같다 — 하는 일·단계·예배·교육 횟수", () => {
+test("화면과 서버의 목록이 같다 — 하는 일·단계·예배", () => {
   assert.deepEqual(KIND_OPTIONS.map((o) => o.value), [...NF_KINDS]);
   assert.deepEqual(Object.keys(KIND_LABEL).sort(), [...NF_KINDS].sort());
   assert.deepEqual([...STAGE_ORDER].sort(), [...NF_STAGES].sort());
   for (const s of NF_STAGES) assert.ok(STAGE_HINT[s], s);
   assert.deepEqual(SERVICES, [...NF_SERVICES]);
-  assert.equal(LESSONS, NF_LESSONS);
 });
 
 test("birthIn — 여덟 자리·여섯 자리·구분 글자", () => {
@@ -87,21 +86,22 @@ test("명단의 글 — 둘째 줄·인도자·단계", () => {
   assert.equal(personLine({ relation: "자녀", gender: "", ageBand: "미취학" }), "자녀 · 미취학");
   assert.equal(guideLine({ guides: [{ name: "박인도", mok: "기쁨-25" }, { name: "최인도", mok: "" }] }), "인도 박인도(기쁨-25), 최인도");
   assert.equal(guideLine({ guides: [] }), "");
-  assert.equal(stageText({ stage: "learning", lessons: 2, stageLabel: "교육 중" }), "교육 중 2/4");
+  assert.equal(stageText({ stage: "learning", stageLabel: "교육진행중" }), "교육진행중");
   assert.equal(stageText({ stage: "wait_helper", stageLabel: "배정 기다림" }), "배정 기다림");
 });
 
-test("groupByStage — 할 일이 있는 단계가 위로 · 소식 없는 분이 먼저 · 이름 찾기", () => {
+test("groupByStage — 할 일이 있는 단계가 위로 · 이름 찾기 · 통합교육신청만", () => {
   const people = [
     { id: 1, name: "가나", stage: "info", stageLabel: "정보만" },
-    { id: 2, name: "다라", stage: "learning", stageLabel: "교육 중", quiet: false },
-    { id: 3, name: "마바", stage: "learning", stageLabel: "교육 중", quiet: true },
+    { id: 2, name: "다라", stage: "learning", stageLabel: "교육진행중" },
+    { id: 3, name: "마바", stage: "learning", stageLabel: "교육진행중", checks: { classOn: "2026-10-08" } },
     { id: 4, name: "사아", stage: "wait_helper", stageLabel: "배정 기다림" },
   ];
   const g = groupByStage(people);
   assert.deepEqual(g.map((x) => x.stage), ["wait_helper", "learning", "info"]);
-  assert.deepEqual(g[1].people.map((p) => p.id), [3, 2]);
+  assert.deepEqual(g[1].people.map((p) => p.id), [2, 3]);
   assert.deepEqual(groupByStage(people, "마").map((x) => x.people.length), [1]);
+  assert.deepEqual(groupByStage(people, "", true).flatMap((x) => x.people.map((p) => p.id)), [3]);
   assert.deepEqual(groupByStage([], ""), []);
 });
 
@@ -132,25 +132,15 @@ test("shrinkSize — 긴 변 1600", () => {
   assert.deepEqual(shrinkSize(800, 600), { w: 800, h: 600 });
 });
 
-test("lessonTitle — 교육 줄은 차례대로, 덧붙인 줄은 「덧붙임」", () => {
-  const all = [{ kind: "lesson" }, { kind: "lesson" }, { kind: "extra" }, { kind: "lesson" }, { kind: "lesson" }, { kind: "extra" }];
-  assert.deepEqual(all.map((l, i) => lessonTitle(l, all, i)), ["첫째 만남", "둘째 만남", "덧붙임", "셋째 만남", "넷째 만남", "덧붙임"]);
+test("checkLine — 앱에서 체크한 것과 날짜", () => {
+  assert.equal(checkLine({ checks: { learningOn: null, doneOn: "2026-10-12", classOn: "2026-10-09", registeredOn: "2026-11-01" } }),
+    "교육완료 10.12 · 통합교육신청 10.09 · 등록완료 11.01");
+  assert.equal(checkLine({ checks: { learningOn: "2026-10-04" } }), "교육진행중 10.04");
+  assert.equal(checkLine({}), "");
 });
 
-test("recordHint — 누가 무엇을 할 차례인지", () => {
-  const p = (stage, lessons = 0) => ({ stage, lessons });
-  assert.match(recordHint({ person: p("learning", 2), canWrite: true }), /한 줄씩.*2\/4/);
-  assert.match(recordHint({ person: p("learning", 2), canWrite: false }), /교육 중/);
-  assert.match(recordHint({ person: p("wait_class", 4), canPastor: true }), /참석으로 표시/);
-  assert.match(recordHint({ person: p("wait_class", 4), canPastor: false }), /기다려요/);
-  assert.match(recordHint({ person: p("wait_report", 4), canSend: true }), /보내 주세요/);
-  assert.match(recordHint({ person: p("wait_parish", 4), canPastor: true }), /교구를 정해/);
-  assert.match(recordHint({ person: p("wait_parish", 4), canPastor: false }), /고칠 수 없어요/);
-  assert.equal(recordHint({ person: p("info") }), "");
-});
-
-test("서버가 돌려주는 2단계 오류마다 한국말이 있다", () => {
-  for (const c of ["same-day", "no-helper", "class-done", "not-ready", "no-note", "has-parish", "bad-parish", "sent", "stopped", "not-target"]) assert.ok(nfWord(c), c);
+test("서버가 돌려주는 오류마다 한국말이 있다", () => {
+  for (const c of ["not-ready", "bad-parish", "finished", "stopped", "not-target", "has-progress"]) assert.ok(nfWord(c), c);
 });
 
 test("등록식 — 기다린 날 수 · 후보 줄 · 파일 이름 · 확정 글", () => {
@@ -168,7 +158,7 @@ test("등록식 — 기다린 날 수 · 후보 줄 · 파일 이름 · 확정 �
   for (const c of ["already", "empty", "confirmed", "changed"]) assert.ok(nfWord(c), c);
 });
 
-test("통계 — 기준 셋은 서버와 같다 · 비율 · 해 고르기 · 엑셀 맨 위에 기준", () => {
+test("통계 — 기준은 서버와 같다 · 비율 · 해 고르기 · 엑셀 맨 위에 기준", () => {
   assert.deepEqual(BASIS_OPTIONS.map((o) => o.value), [...NF_BASES]);
   for (const o of BASIS_OPTIONS) { assert.equal(o.label, NF_BASIS_LABEL[o.value]); assert.ok(DONE_LABEL[o.value]); }
   assert.equal(rateText(106, 168), "63%");

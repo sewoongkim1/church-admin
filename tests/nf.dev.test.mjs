@@ -2,10 +2,10 @@
 //   set -a; . ~/.church-admin/dev.env; set +a
 //   node --experimental-strip-types --test tests/nf.dev.test.mjs
 // 하는 일: 운영팀 한 분 · 대기 중인 세 분(영접팀 G · 정착팀 총무 L · 섬김이 H — 이메일 로그인 ca-test-nf-…@example.test)을 만들고
-//   승인(nfteam 하나만) → 하는 일마다 보는 것 · 카드 넣기·고치기(changed·dup·has-progress) · 사진(비공개) · 배정 · 수료 대상 · 기록(이름 없음) ·
+//   승인(nfteam 하나만) → 하는 일마다 보는 것 · 카드 넣기·고치기(changed·dup·has-progress) · 사진(비공개) · 배정 · 수료 대상 · 앱의 교육 체크 → 교구 배정 · 기록(이름 없음) ·
 //   공개 키로는 안 열림을 본다. 이름은 모두 지어낸 것(시험-새가족-…).
-//   끝나면(실패해도) 사진 → 교육 줄 → 카드(사람·인도자 딸림) → 섬김이 줄 → 하는 일 → 기록·역할·담당자 → auth 사용자를 지우고 0 줄인지 본다.
-// ⚠️ 키·비밀번호를 찍지 않는다. 개발(ktpwthwqzgcqcrmsafdo)에만 돈다. SQL 016 이 개발에 들어가 있어야 한다.
+//   끝나면(실패해도) 사진 → 카드(사람·인도자·앱 체크 딸림) → 섬김이 줄 → 하는 일 → 기록·역할·담당자 → auth 사용자를 지우고 0 줄인지 본다.
+// ⚠️ 키·비밀번호를 찍지 않는다. 개발(ktpwthwqzgcqcrmsafdo)에만 돈다. SQL 016 과 성경암송 저장소의 newfamily_check.sql 이 개발에 들어가 있어야 한다.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
@@ -126,7 +126,7 @@ after(async () => {
 });
 
 test("공개 키로는 새가족 표가 열리지 않는다", async () => {
-  for (const t of ["nf_cards", "nf_people", "nf_guides", "nf_lessons", "nf_helpers", "nf_staff", "nf_ceremonies", "nf_settings"]) {
+  for (const t of ["nf_cards", "nf_people", "nf_guides", "nf_lessons", "nf_helpers", "nf_staff", "nf_ceremonies", "nf_settings", "nf_app_checks"]) {
     const r = await fetch(`${URL_}/rest/v1/${t}?select=*&limit=1`, { headers: { apikey: ANON, Authorization: "Bearer " + ANON } });
     const x = await body(r);
     assert.ok(!r.ok || (Array.isArray(x) && x.length === 0), t + " 가 공개 키로 읽힌다");
@@ -262,7 +262,7 @@ test("배정 — 총무·운영팀만 · 수료 대상만 · 쉬는 중인 섬�
   assert.equal(mine.scope, "mine");
   assert.equal(mine.people.length, 1);
   assert.equal(mine.people[0].id, W.p1);
-  assert.equal(mine.people[0].stage, "learning");
+  assert.equal(mine.people[0].stage, "ready");
   assert.deepEqual(mine.helpers, []);
   for (const k of ["address", "birth", "tel", "baptized"]) assert.equal(k in mine.people[0], false, k);
   assert.deepEqual(mine.people[0].guides, [{ name: "시험인도", mok: "기쁨-25" }]);
@@ -295,95 +295,37 @@ test("수료 대상·멈춤 — 운영팀만", async () => {
   r = await call(chief.token, "nfPersonSet", { person_id: W.p1, base: r.body.updatedAt, stopped: false });
   assert.equal(r.body.ok, true);
   now = (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
-  assert.equal(now.stage, "learning");
+  assert.equal(now.stage, "ready");
 });
 
-test("2단계 — 교육 줄 네 번 → 목사님 교육 → 보고서 보내기·돌려보내기 → 교구 배정", async () => {
-  const stage = async () => (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0].stage;
-  const MEMO = "시험기록-" + STAMP;
-  // 섬김이만 적는다 · 남의 분·수료 대상이 아닌 분에게는 못 적는다
-  assert.equal((await call(L.token, "nfLessonSave", { person_id: W.p1, content: MEMO })).body.error, "not-assigned");
-  assert.equal((await call(G.token, "nfLessonSave", { person_id: W.p1, content: MEMO })).body.error, "not-assigned");
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p2, content: MEMO })).body.error, "not-assigned");
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, met_on: kst(1) })).body.error, "bad-date");
-  let r = got(await call(H.token, "nfLessonSave", { person_id: W.p1, content: MEMO, note: "비고" }));
-  assert.equal(r.body.ok, true, JSON.stringify(r.body));
-  assert.equal(r.body.kind, "lesson");
-  W.l1 = r.body.id;
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1 })).body.error, "same-day");   // 같은 날 두 번
-  // 아직 네 번이 안 됐다 — 목사님 교육·보고서는 안 된다
-  assert.equal((await call(chief.token, "nfPastorClass", { person_id: W.p1, on: true })).body.error, "not-ready");
-  assert.equal((await call(H.token, "nfReportSend", { person_id: W.p1 })).body.error, "not-ready");
-  for (const d of [-1, -2, -3]) assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, met_on: kst(d), content: MEMO })).body.ok, true);
-  assert.equal(await stage(), "wait_class");
-  // 줄 고치기 — 같은 날로 옮기면 same-day
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, id: W.l1, met_on: kst(-1) })).body.error, "same-day");
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, id: W.l1, content: MEMO + " 고침" })).body.ok, true);
-
-  // 줄의 내용은 그분의 섬김이·운영팀만(목사님 역할은 운영팀이 겸한다) — 총무·영접팀은 못 읽는다
-  assert.equal((await call(L.token, "nfLessons", { person_id: W.p1 })).body.error, "not-assigned");
-  assert.equal((await call(G.token, "nfLessons", { person_id: W.p1 })).body.error, "not-assigned");
-  r = got(await call(H.token, "nfLessons", { person_id: W.p1 }));
-  assert.equal(r.body.lessons.length, 4);
-  assert.deepEqual(r.body.lessons.map((l) => l.metOn), [kst(-3), kst(-2), kst(-1), kst(0)]);
-  assert.equal(r.body.lessons[3].writtenBy, "시험-섬김이");
-  assert.equal(r.body.canWrite, true);
-  assert.equal(r.body.canSend, false);
-  assert.equal(r.body.canPastor, false);
-  // 명단의 영접팀·총무 줄에는 몇 번째인지만
-  const forLead = (await call(L.token, "nfList")).body.people.find((x) => x.id === W.p1);
-  assert.equal(forLead.lessons, 4);
-  assert.equal(JSON.stringify(forLead).includes(MEMO), false);
-
-  // 목사님 교육 — 섬김이는 못 한다 · 참석 표시 뒤에는 줄을 지워 네 번 아래로 내리지 못한다
-  assert.equal((await call(H.token, "nfPastorClass", { person_id: W.p1, on: true })).body.error, "not-assigned");
-  assert.equal((await call(chief.token, "nfPastorClass", { person_id: W.p1, on: true, date: kst(1) })).body.error, "bad-date");
-  assert.equal(got(await call(chief.token, "nfPastorClass", { person_id: W.p1, on: true })).body.ok, true);
-  assert.equal(await stage(), "wait_report");
-  assert.equal((await call(H.token, "nfLessonDelete", { person_id: W.p1, id: W.l1 })).body.error, "class-done");
-  // 덧붙인 줄(다섯째)은 extra — 같은 날이어도 된다
-  r = await call(H.token, "nfLessonSave", { person_id: W.p1, content: "덧붙임" });
-  assert.equal(r.body.kind, "extra");
-
-  // 보고서 보내기 → 잠김
-  assert.equal((await call(L.token, "nfReportSend", { person_id: W.p1 })).body.error, "not-assigned");
-  assert.equal(got(await call(H.token, "nfReportSend", { person_id: W.p1 })).body.ok, true);
-  assert.equal(await stage(), "wait_parish");
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, id: W.l1, content: "x" })).body.error, "sent");
-  assert.equal((await call(H.token, "nfReportSend", { person_id: W.p1 })).body.error, "sent");
-  assert.equal((await call(L.token, "nfAssign", { person_id: W.p1, helper_id: "" })).body.error, "sent");
-  assert.equal((await call(chief.token, "nfPastorClass", { person_id: W.p1, on: false })).body.error, "sent");
-
-  // 돌려보내기 — 한마디가 있어야 · 돌려보내면 섬김이가 다시 고친다
-  assert.equal((await call(H.token, "nfReportReturn", { person_id: W.p1, note: "x" })).body.error, "not-assigned");
-  assert.equal((await call(chief.token, "nfReportReturn", { person_id: W.p1, note: " " })).body.error, "no-note");
-  assert.equal(got(await call(chief.token, "nfReportReturn", { person_id: W.p1, note: "한 줄만 더 적어 주세요" })).body.ok, true);
-  assert.equal(await stage(), "wait_report");
-  r = await call(H.token, "nfLessons", { person_id: W.p1 });
-  assert.equal(r.body.reportReturn, "한 줄만 더 적어 주세요");
-  assert.equal(r.body.canSend, true);
-  assert.equal((await call(H.token, "nfLessonSave", { person_id: W.p1, id: W.l1, content: MEMO })).body.ok, true);
-  assert.equal((await call(H.token, "nfReportSend", { person_id: W.p1 })).body.ok, true);
+test("2단계 — 앱의 교육 체크 → 교구 배정", async () => {
+  const one = async () => (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
+  // 앱(성경암송 「새가족 → 교육현황」)이 쓰는 표를 여기서는 비밀 키로 직접 채운다
+  await rest("nf_app_checks", "POST", { person_id: W.p1, learning_on: kst(-2), updated_by: "시험-섬김이" });
+  assert.equal((await one()).stage, "learning");
+  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish: "믿음-35" })).body.error, "not-ready");
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { learning_on: null, done_on: kst(0), class_on: kst(0) });
+  const p = await one();
+  assert.equal(p.stage, "wait_parish");
+  assert.deepEqual(p.checks, { learningOn: null, doneOn: kst(0), classOn: kst(0), registeredOn: null });
+  // 교육완료한 분은 섬김이를 바꾸지 않는다
+  assert.equal((await call(L.token, "nfAssign", { person_id: W.p1, helper_id: "" })).body.error, "finished");
 
   // 교구 배정 — 목사님 일 · 목록(교인명부의 목장)에 있는 글자만
   assert.equal((await call(H.token, "nfParishSet", { person_id: W.p1, parish: "믿음-35" })).body.error, "not-assigned");
   assert.equal((await call(H.token, "nfParishList")).body.error, "not-assigned");
   assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p1, parish: "아무데나" })).body.error, "bad-parish");
-  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p2, parish: "믿음-35" })).body.ok, false);   // 수료 대상이 아닌 분(보고서가 없다)
+  assert.equal((await call(chief.token, "nfParishSet", { person_id: W.p2, parish: "믿음-35" })).body.error, "not-target");
   const list = got(await call(chief.token, "nfParishList")).body.list;
   assert.ok(Array.isArray(list));
   const parish = list[0] || "믿음-35";
   assert.equal(got(await call(chief.token, "nfParishSet", { person_id: W.p1, parish })).body.ok, true);
-  const done = (await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0];
-  assert.equal(done.stage, "registered");
+  const done = await one();
+  assert.equal(done.stage, "parish");
   assert.equal(done.parish, parish);
-  assert.equal((await call(chief.token, "nfReportReturn", { person_id: W.p1, note: "x" })).body.error, "has-parish");
 
-  // 기록에는 교육 내용이 남지 않는다
   const audit = JSON.stringify(await rest(`admin_audit?select=action,detail&member_id=in.(${made.members.join(",")})&action=like.nf.*`));
-  for (const k of ["nf.lesson", "nf.class", "nf.report", "nf.parish"]) assert.ok(audit.includes(k), k);
-  assert.equal(audit.includes(MEMO), false);
-  assert.equal(audit.includes("한 줄만 더"), false);
+  assert.ok(audit.includes("nf.parish"));
 });
 
 test("3단계 — 등록식: 후보에서 담기 → 참석 표시 → 확정(수료번호) → 엑셀 · 지우기", async () => {
@@ -457,11 +399,14 @@ test("3단계 — 등록식: 후보에서 담기 → 참석 표시 → 확정(�
 });
 
 test("4단계 — 통계: 운영팀·목사님만 · 숫자뿐", async () => {
+  // 앱에서 「등록완료」를 체크하면 그것이 「등록 완료」의 기준이 된다(등록식보다 위)
+  await rest(`nf_app_checks?person_id=eq.${W.p1}`, "PATCH", { registered_on: kst(0) });
+  assert.equal((await call(chief.token, "nfCardGet", { card_id: W.card })).body.people[0].stage, "registered");
   assert.equal((await call(H.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(G.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(chief.token, "nfStats", { basis: "x" })).body.error, "bad-input");
   const y = Number(kst(-3).slice(0, 4));
-  for (const basis of ["card", "parish", "ceremony"]) {
+  for (const basis of ["registered", "card", "parish", "ceremony"]) {
     const r = await call(chief.token, "nfStats", { basis, year: basis === "ceremony" ? Number(kst(7).slice(0, 4)) : y });
     assert.equal(r.body.ok, true, basis + " " + JSON.stringify(r.body).slice(0, 200));
     assert.equal(r.body.basis, basis);

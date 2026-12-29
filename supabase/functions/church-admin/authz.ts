@@ -262,14 +262,7 @@ export const ACTION_ROLES: Record<string, string | string[] | null> = {
   nfList: NF_BOTH,
   nfPersonSet: "newfamily",
   nfAssign: NF_BOTH,
-  // 새가족 2단계(2026-10-07 · 설계 §3) — 교육 줄(= 섬김이 보고서의 한 줄) · 목사님 교육 참석 · 보고서 보내기·돌려보내기 · 교구 배정.
-  //   줄의 내용은 운영팀·목사님·그분의 섬김이만 읽는다(nf-db.ts canLessonRead) · 목사님 일(참석·돌려보내기·교구)은 kind pastor 와 운영팀만.
-  nfLessons: NF_BOTH,
-  nfLessonSave: NF_BOTH,
-  nfLessonDelete: NF_BOTH,
-  nfPastorClass: NF_BOTH,
-  nfReportSend: NF_BOTH,
-  nfReportReturn: NF_BOTH,
+  // 새가족 교구 배정 — kind pastor 와 운영팀만(nf-db.ts). 교육 기록은 성경암송 앱의 체크(친구 2026-12-29)
   nfParishList: NF_BOTH,
   nfParishSet: NF_BOTH,
   // 새가족 3단계(2026-10-07 · 설계 §4) — 등록식 명단·확정(수료번호는 SQL nf_ceremony_confirm 한 곳)·엑셀 · 한 분 지우기. 운영팀만.
