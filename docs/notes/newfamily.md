@@ -15,7 +15,7 @@
 ### 새가족 (2026-10-07 운영 반영 · 1~4단계 · 역할을 드리기 전에는 아무에게도 안 보인다)
 
 종이 「새가족 등록카드」 → 섬김이 배정 → 섬김이 교육 네 번 → 새가족 목사님 교육 → 섬김이 보고서 → 교구 배정(여기까지 등록 절차) → 등록식(수료번호).
-**성도님 앱에는 아무것도 없다**(내부 담당자만). 설계 v2 `docs/superpowers/specs/2026-10-07-newfamily-design.md` · 담당자용 기획서 v2 `newfamily/`.
+성도님 앱은 권한 메뉴 「환영카드」(성경암송 `api/welcome-card.ts` · 2026-12-29)가 **이름 · 카드 쓴 날 · 섬김이 이름**만 읽는다 — 칸 이름을 바꾸면 그쪽도 함께. 설계 v2 `docs/superpowers/specs/2026-10-07-newfamily-design.md` · 담당자용 기획서 v2 `newfamily/`.
 - 묶음 「새가족」: 🌱 **새가족 카드** · 👣 **새가족 현황** · 🎉 **등록식** · 📊 **새가족 통계** · 🧑‍🤝‍🧑 **함께 쓰는 분** — SQL 016.
   액션 `nf-db.ts`(28개) · 순수 규칙 `nf-rules.ts` · 화면 `js/menus/newfamily/`(`nf-logic.js` 시험 · `cards.js`·`card-form.js`·`photo.js`·`board.js`·`record.js`·`ceremony.js`·`stats.js`·`staff.js`) · CSS 접두사 `nf-`.
 - **역할 둘**: `newfamily` = 새가족 운영팀(전부) · `nfteam` = 새가족 섬김 — **하는 일은 `nf_staff.kind`**(greeter 영접팀 · lead 정착팀 총무 · helper 섬김이 · pastor 새가족 목사님 · 여럿 가능).
