@@ -2047,6 +2047,8 @@ body.ec-cert-on{overflow:hidden}
 .nf-nm small{font-weight:400;color:var(--gray)}
 .nf-re{margin-top:8px}
 .nf-re .btn{min-height:var(--chip);font-size:13px;color:var(--ink-2)}
+.nf-del{margin-top:8px;justify-content:flex-end}
+.nf-del .btn{flex:0 0 auto;min-height:var(--chip);font-size:13px}
 .nf-sub{margin:2px 0;color:var(--ink-2);font-size:14px;line-height:1.5}
 .nf-row .acts{margin-top:10px}
 .nf-tel{color:var(--navy);font-weight:700;text-decoration:none}

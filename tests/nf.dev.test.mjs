@@ -418,6 +418,35 @@ test("3단계 — 등록식: 후보에서 담기 → 참석 표시 → 확정(�
   assert.equal((await call(chief.token, "nfCardGet", { card_id: W.card2 })).body.error, "not-found");
 });
 
+test("카드 지우기 — 운영팀만 · 가족·인도자·사진까지 · 수료번호를 드린 카드는 안 된다", async () => {
+  let r = await call(G.token, "nfCardSave", card({ force: true }));
+  assert.equal(r.body.ok, true, JSON.stringify(r.body));
+  const id = r.body.card_id; made.cards.push(id);
+  assert.equal((await call(G.token, "nfPhotoPut", { card_id: id, which: "card", data: JPEG })).body.ok, true);
+  const row = (await call(chief.token, "nfList")).body.cards.find((c) => c.id === id);
+  assert.ok(row.updatedAt, "목록이 base 로 쓸 updatedAt 을 준다");
+  // 영접팀은 넣고 고칠 수는 있어도 지우지는 못한다
+  assert.equal((await call(G.token, "nfCardDelete", { card_id: id, base: row.updatedAt })).body.error, "forbidden");
+  assert.equal((await call(chief.token, "nfCardDelete", { card_id: "x", base: row.updatedAt })).body.error, "bad-id");
+  assert.equal((await call(chief.token, "nfCardDelete", { card_id: id, base: "2000-01-01T00:00:00+00:00" })).body.error, "changed");
+  assert.equal((await rest(`nf_people?select=id&card_id=eq.${id}`)).length, 2);
+
+  r = got(await call(chief.token, "nfCardDelete", { card_id: id, base: row.updatedAt }));
+  assert.equal(r.body.ok, true, JSON.stringify(r.body));
+  assert.equal(r.body.people, 2);
+  assert.equal((await rest(`nf_cards?select=id&id=eq.${id}`)).length, 0);
+  assert.equal((await rest(`nf_people?select=id&card_id=eq.${id}`)).length, 0);
+  assert.equal((await rest(`nf_guides?select=card_id&card_id=eq.${id}`)).length, 0);
+  const photo = await fetch(`${URL_}/storage/v1/object/newfamily/cards/${id}/card.jpg`, { headers: svc });
+  assert.ok(!photo.ok, "사진도 지워진다");
+  assert.equal((await call(chief.token, "nfCardDelete", { card_id: id, base: row.updatedAt })).body.error, "not-found");
+
+  // 3단계에서 수료번호를 드린 분이 든 카드
+  const done = (await call(chief.token, "nfList")).body.cards.find((c) => c.id === W.card);
+  assert.equal((await call(chief.token, "nfCardDelete", { card_id: W.card, base: done.updatedAt })).body.error, "confirmed");
+  assert.equal((await rest(`nf_cards?select=id&id=eq.${W.card}`)).length, 1);
+});
+
 test("4단계 — 통계: 운영팀·목사님만 · 숫자뿐", async () => {
   assert.equal((await call(H.token, "nfStats")).body.error, "not-assigned");
   assert.equal((await call(G.token, "nfStats")).body.error, "not-assigned");

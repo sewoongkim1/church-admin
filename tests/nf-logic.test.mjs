@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { birthIn, birthText, cardToForm, formToCard, blankPerson, personLine, guideLine, stageText, groupByStage, groupByCard,
-  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet }
+  helperOptions, foundMok, foundOptions, shrinkSize, nfWord, KIND_OPTIONS, KIND_LABEL, STAGE_ORDER, STAGE_HINT, checkLine, waitDays, candOptions, exportName, confirmText, BASIS_OPTIONS, DONE_LABEL, rateText, yearOptions, statsSheet, cardDeleteAsk }
   from "../js/menus/newfamily/nf-logic.js";
 import { NF_KINDS, NF_STAGES, NF_SERVICES, NF_BASES, NF_BASIS_LABEL } from "../supabase/functions/church-admin/nf-rules.ts";
 import { SERVICES } from "../js/menus/newfamily/nf-logic.js";
@@ -170,4 +170,21 @@ test("통계 — 기준은 서버와 같다 · 비율 · 해 고르기 · 엑셀
   assert.match(sh.rows[1][0], /세는 기준: 교구가 배정된 날/);
   assert.deepEqual(sh.rows[3], ["해", "오신 분", "수료 대상", "교구 배정"]);
   assert.deepEqual(sh.rows.at(-1), ["10월", 10, 8, 5]);
+});
+
+test("cardDeleteAsk — 누구의 카드인지 이름을 보여 주고, 되돌릴 수 없다고 말한다", () => {
+  const a = cardDeleteAsk({ people: [{ name: "시험가", certNo: "" }, { name: "시험나", certNo: "" }] });
+  assert.equal(a.blocked, false);
+  assert.equal(a.title, "이 카드를 지울까요?");
+  assert.ok(a.text.includes("시험가, 시험나"), a.text);
+  assert.ok(a.text.includes("2분"), a.text);
+  assert.ok(a.text.includes("되돌릴 수 없"), a.text);
+});
+
+test("cardDeleteAsk — 수료번호를 드린 분이 있으면 지우지 못한다", () => {
+  const a = cardDeleteAsk({ people: [{ name: "시험가", certNo: "26-201" }, { name: "시험나" }] });
+  assert.equal(a.blocked, true);
+  assert.ok(a.text.includes("시험가"), a.text);
+  assert.ok(!a.text.includes("시험나"), a.text);
+  assert.ok(a.text.includes("수료번호"), a.text);
 });

@@ -471,7 +471,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
     for (let i = 0; i < cardIds.length; i += 200) {
       const part = cardIds.slice(i, i + 200);
       const [cs, gs] = await Promise.all([
-        deps.allRows(() => db.from("nf_cards").select("id,reg_date,service,address,draft,card_photo,welcome_photo").in("id", part)),
+        deps.allRows(() => db.from("nf_cards").select("id,reg_date,service,address,draft,card_photo,welcome_photo,updated_at").in("id", part)),
         deps.allRows(() => db.from("nf_guides").select("card_id,seq,name,mok").in("card_id", part).order("seq")),
       ]);
       for (const c of cs) cards.set(String(c.id), c);
@@ -495,7 +495,7 @@ export function makeNf(db: Db, audit: Audit, deps: {
     // 카드 묶음(새가족 카드 메뉴) — 카드를 읽는 분에게만. 사진은 있는지만(주소는 nfPhotoUrl 이 볼 때마다 만든다)
     const cardList = canCardRead(v) ? [...cards.values()].map((c: any) => ({
       id: String(c.id), regDate: c.reg_date, service: c.service || "", draft: c.draft === true,
-      hasCardPhoto: !!c.card_photo, hasWelcomePhoto: !!c.welcome_photo,
+      hasCardPhoto: !!c.card_photo, hasWelcomePhoto: !!c.welcome_photo, updatedAt: c.updated_at,
     })) : [];
     return { ok: true, scope, today: t, people: out, helpers, cards: cardList, canWrite: canCardWrite(v), canAssign: canAssign(v), chief: v.chief,
       canPastor: canPastor(v), myHelperId: v.helperId };
@@ -850,6 +850,30 @@ export function makeNf(db: Db, audit: Audit, deps: {
   }
 
 
+  // 카드 한 장 통째로 지우기(2026-12-30) — 잘못 넣은 카드·지워 달라는 가족. 사람·인도자·앱 체크는 카드를 따라 지워지고(cascade) 사진도 지운다.
+  //   가족 중 수료번호를 드린 분이 있으면 지우지 않는다(confirmed). 화면이 본 카드의 때(base)가 다르면 changed.
+  //   사진을 먼저 지운다 — 못 지우면 카드를 남겨 다시 누를 수 있게(주인 없는 사진을 남기지 않는다).
+  async function nfCardDelete(ctx: any, b: any) {
+    if (!isChief(ctx)) return CHIEF_ONLY;
+    const id = uuidOf(b?.card_id);
+    if (!id) return BAD_ID;
+    const { data: c, error } = await db.from("nf_cards").select("id,updated_at").eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!c) return NOT_FOUND;
+    if (!sameTime(b?.base, c.updated_at)) return { ok: false, error: "changed" };
+    const { data: people, error: e1 } = await db.from("nf_people").select("id,cert_no").eq("card_id", id);
+    if (e1) throw e1;
+    if ((people ?? []).some((p: any) => p.cert_no)) return { ok: false, error: "confirmed" };
+    const { error: e2 } = await db.storage.from(NF_BUCKET).remove([`cards/${id}/card.jpg`, `cards/${id}/welcome.jpg`]);
+    if (e2) throw e2;
+    const { data: gone, error: e3 } = await db.from("nf_cards").delete().eq("id", id).eq("updated_at", c.updated_at).select("id");
+    if (e3) throw e3;
+    if (!gone?.length) return { ok: false, error: "changed" };
+    const count = (people ?? []).length;
+    await audit(ctx, "nf.card", id, { op: "delete", people: count });
+    return { ok: true, people: count };
+  }
+
   // ══════════ 4단계 — 통계(운영팀·새가족 목사님) ══════════
   // 숫자만 돌려준다(nf-rules.ts buildStats). basis: registered·card·parish·ceremony · year: 볼 해(없으면 올해).
   async function nfStats(ctx: any, b: any) {
@@ -878,5 +902,5 @@ export function makeNf(db: Db, audit: Audit, deps: {
   return { viewOf, nfMe, nfStaffList, nfStaffApprove, nfStaffSet, nfHelperSave, nfPeopleFind,
     nfCardGet, nfCardSave, nfPhotoPut, nfPhotoUrl, nfList, nfPersonSet, nfAssign,
     nfParishList, nfParishSet,
-    nfCeremonyList, nfCeremonySave, nfCeremonyPeople, nfCeremonyConfirm, nfExport, nfPersonDelete, nfStats };
+    nfCeremonyList, nfCeremonySave, nfCeremonyPeople, nfCeremonyConfirm, nfExport, nfPersonDelete, nfCardDelete, nfStats };
 }

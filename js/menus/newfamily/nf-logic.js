@@ -161,6 +161,16 @@ export function groupByCard(cards, people) {
     .sort((a, b) => (a.regDate < b.regDate ? 1 : a.regDate > b.regDate ? -1 : 0));
 }
 
+// 「🗑 카드 지우기」 확인 창 — 수료번호를 드린 분이 있으면 blocked(서버도 confirmed 로 막는다)
+export function cardDeleteAsk(card) {
+  const people = card?.people || [];
+  const done = people.filter((p) => p.certNo);
+  if (done.length) return { blocked: true, title: "지울 수 없는 카드예요",
+    text: `${done.map((p) => p.name).join(", ")} 님은 수료번호를 드린 분이라 이 카드는 지울 수 없어요.` };
+  return { blocked: false, title: "이 카드를 지울까요?",
+    text: `${people.map((p) => p.name).join(", ")} — ${people.length}분의 기록과 인도자 · 교육 체크 · 사진이 모두 지워지고 되돌릴 수 없어요.` };
+}
+
 // 섬김이 고르기 — 쉬는 중인 분은 뺀다 · 「이섬김 · 3부 · 지금 2분」 · 맡은 수가 적은 분부터
 export function helperOptions(helpers, { withClear = false } = {}) {
   const opts = (helpers || []).filter((h) => !h.resting).sort((a, b) => a.load - b.load || a.name.localeCompare(b.name, "ko"))

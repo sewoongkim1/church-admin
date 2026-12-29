@@ -1,17 +1,18 @@
 // 🌱 새가족 카드 — 종이 등록카드 넣기·고치기 · 사진(새가족 1단계 · 2026-10-07 · 설계 v2 §6)
 //   서버: nfList(카드 묶음) · nfCardGet · nfCardSave · nfPhotoPut · nfPhotoUrl. 규칙·말은 nf-logic.js(시험).
 //   영접팀·운영팀: 「＋ 새 카드」·고치기·사진 올리기 · 정착팀 총무·목사님: 읽기와 사진 보기 · 섬김이: 이 메뉴는 비어 있다(막는 것은 서버).
+//   카드 통째로 지우기(nfCardDelete)는 운영팀·총괄만 · 수료번호를 드린 분이 든 카드는 못 지운다.
 // ⚠️ 서버 글자는 모두 esc.
 import { esc, toast, busy, dialog, errorText } from "../../core/ui.js";
 import { openCardForm } from "./card-form.js";
 import { takeAndUpload, showPhoto, PHOTO_LABEL } from "./photo.js";
-import { groupByCard, nfWord, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
+import { cardDeleteAsk, groupByCard, nfWord, stageText, birthText, BAPTIZED_LABEL } from "./nf-logic.js";
 
 const TITLE = `<h2 class="page-title">🌱 새가족 카드</h2>`;
 const failText = (r) => nfWord(r?.error) || errorText(r);
 const regText = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : "");
 
-function cardHtml(c, canWrite) {
+function cardHtml(c, canWrite, chief) {
   const names = c.people.map((p) => `<span class="nf-nm">${esc(p.name)}${p.relation && p.relation !== "본인" ? ` <small>${esc(p.relation)}</small>` : ""}
     <span class="badge${p.stage === "info" ? "" : " ok"}">${esc(stageText(p))}</span></span>`).join("");
   const photoBtn = (which, has) => (has
@@ -25,6 +26,7 @@ function cardHtml(c, canWrite) {
       ${photoBtn("card", c.hasCardPhoto)}${photoBtn("welcome", c.hasWelcomePhoto)}</div>
     ${canWrite && (c.hasCardPhoto || c.hasWelcomePhoto) ? `<div class="acts nf-re">${c.hasCardPhoto ? `<button type="button" class="btn" data-act="put-card">카드 사진 다시 찍기</button>` : ""}
       ${c.hasWelcomePhoto ? `<button type="button" class="btn" data-act="put-welcome">환영 사진 다시 찍기</button>` : ""}</div>` : ""}
+    ${chief ? `<div class="acts nf-del"><button type="button" class="btn danger" data-act="del">🗑 카드 지우기</button></div>` : ""}
   </div>`;
 }
 
@@ -63,7 +65,7 @@ export async function render(el, { call }) {
       (data.canWrite ? `<div class="acts nf-top"><button type="button" class="btn primary" data-act="new">＋ 새가족 카드</button></div>` : "") +
       (drafts ? `<div class="seg"><button type="button" data-f="all" class="${onlyDraft ? "" : "on"}">모든 카드 ${all.length}</button>
         <button type="button" data-f="draft" class="${onlyDraft ? "on" : ""}">마저 채울 카드 ${drafts}</button></div>` : "") +
-      `<div class="nf-list">${list.length ? list.map((c) => cardHtml(c, data.canWrite)).join("")
+      `<div class="nf-list">${list.length ? list.map((c) => cardHtml(c, data.canWrite, data.chief)).join("")
         : `<p class="empty">아직 카드가 없어요${data.canWrite ? " — 「＋ 새가족 카드」로 넣어 주세요" : ""}</p>`}</div>`;
   };
   const reload = async () => { if (await load()) draw(); };
@@ -106,6 +108,15 @@ export async function render(el, { call }) {
         } else {
           await dialog({ title: "새가족 카드", html: viewHtml(r), ok: "닫기", cancel: null, cls: "nf-view-dlg" });
         }
+      } else if (act === "del") {
+        const card = groupByCard(data.cards, data.people).find((c) => c.id === id);
+        if (!card) { done = true; return; }
+        const ask = cardDeleteAsk(card);
+        if (ask.blocked) { await dialog({ title: ask.title, text: ask.text, ok: "닫기", cancel: null }); return; }
+        if (!(await dialog({ title: ask.title, text: ask.text, ok: "지우기", danger: true }))) return;
+        const r = await call("nfCardDelete", { card_id: id, base: card.updatedAt });
+        toast(r.ok ? "카드를 지웠어요" : failText(r));
+        await busy(el, reload);
       } else if (act.startsWith("put-")) {
         const which = act.slice(4);
         if (await takeAndUpload(call, id, which)) { toast(`${PHOTO_LABEL[which]}을 올렸어요`); done = true; }

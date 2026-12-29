@@ -3417,6 +3417,7 @@ Deno.serve(async (req) => {
       case "nfExport":            return json(await nf.nfExport(ctx, b));
       case "nfStats":             return json(await nf.nfStats(ctx, b));
       case "nfPersonDelete":      return json(await nf.nfPersonDelete(ctx, b));
+      case "nfCardDelete":        return json(await nf.nfCardDelete(ctx, b));
       case "dutyPeopleLookup":    return json(await duty.dutyPeopleLookup(ctx, b));
       case "dutyPeople":          return json(await duty.dutyPeople(ctx, b));
       case "dutyPersonHistory":   return json(await duty.dutyPersonHistory(ctx, b));
