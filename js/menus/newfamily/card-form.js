@@ -32,7 +32,7 @@ function personHtml(p, i) {
 function guideHtml(g, i) {
   return `<div class="nf-guide" data-guide>
     <div class="nf-guide-h"><b>인도자 ${i + 1}</b> <button type="button" class="btn nf-find" data-find>🔎 교인명부에서</button></div>
-    ${txt("gname", "이름", g.name, `maxlength="20"`)}${txt("gmok", "목장", g.mok, `maxlength="20" placeholder="예: 기쁨-25"`)}
+    <div class="nf-pair">${txt("gname", "이름", g.name, `maxlength="20"`)}${txt("gmok", "목장", g.mok, `maxlength="20" placeholder="예: 기쁨-25"`)}</div>
     ${txt("gphone", "전화", g.phone, `inputmode="tel" maxlength="14"`)}</div>`;
 }
 
