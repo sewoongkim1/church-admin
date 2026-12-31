@@ -77,6 +77,7 @@ import { buildApplyStats, peopleReqError, pickApplyPeople, type ApplyInput } fro
 import { findAppUserOfPerson, makeEdu } from "./edu-db.ts";
 import { makeDuty } from "./duty-db.ts";
 import { makeConsent } from "./consent-db.ts";
+import { phoneOf } from "./nf-rules.ts";
 import { makeNf } from "./nf-db.ts";
 import { dutyNotifyOut } from "./duty-rules.ts";
 import { rosterIdent, rosterIdentity } from "./edu-rules.ts";
@@ -2793,11 +2794,12 @@ async function evPeopleLookup(ctx: Ctx, b: any, from?: string) {
 // ---------- 교육신청(2026-10-05) — 교인명부에서 찾기는 성경필사와 같은 함수 · 교인 → 소속·이름 · 같은 신원의 앱 계정(조회만) ----------
 // 대신 등록 — 화면은 교인ID 를 모른다(찾기 후보에 없다). 이름으로 같은 찾기를 다시 돌려 pick 번째 분을 짚고,
 // 화면이 본 소속(check)과 같을 때만 쓴다 — 그 사이 명부가 바뀌어 다른 분이 되면 "changed".
-async function eduPersonPick(name: unknown, pick: unknown, check: any) {
+// 화면이 고른 분을 서버에서 다시 짚는다 — 같은 찾기의 pick 번째 분이 화면이 본 값(check)과 같을 때만. cols 는 더 읽을 칸.
+async function pickedPerson(name: unknown, pick: unknown, check: any, cols = "") {
   const q = lookupName(name);
   if (q.error) return { ok: false as const, error: q.error };
   if (!(await peopleSource())) return { ok: false as const, error: "changed" };
-  const rows = await lookupFetch(q.key, "person_id," + EV_LOOKUP_COLS);
+  const rows = await lookupFetch(q.key, "person_id," + cols + EV_LOOKUP_COLS);
   if (typeof pick !== "number" || !Number.isInteger(pick) || pick < 0 || pick >= rows.length) return { ok: false as const, error: "changed" };
   const c = lookupCandOut(rows[pick]);
   const want = (x: unknown) => String(x ?? "").normalize("NFC").trim();
@@ -2806,7 +2808,12 @@ async function eduPersonPick(name: unknown, pick: unknown, check: any) {
     || want(check.church_mok) !== want(c.church_mok) || want(check.position) !== want(c.position)) {
     return { ok: false as const, error: "changed" };
   }
-  const personId = Number(rows[pick].person_id);
+  return { ok: true as const, c, row: rows[pick], q };
+}
+async function eduPersonPick(name: unknown, pick: unknown, check: any) {
+  const got = await pickedPerson(name, pick, check);
+  if (!got.ok) return got;
+  const c = got.c, personId = Number(got.row.person_id);
   // 같은 신원의 앱 계정 — 조회만 · 소속·세부가 다 있을 때만 찾는다 · 정확히 하나일 때만 잇는다(rosterIdent)
   const id = rosterIdentity(c);
   let matches = 0, appId: string | null = null;
@@ -2826,8 +2833,17 @@ const edu = makeEdu(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b
 //   찾기 기록은 people.lookup from:"duty". 알림(dutyNotify · 3단계 2026-10-06)은 저장 뒤 성경암송 api internalDutyNotify 로 부탁한다.
 const duty = makeDuty(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b, "duty"), personPick: eduPersonPick, allRows,
   dutyNotify: notifyDuty });
+// 새가족 카드의 인도자 — 고른 **한 분**의 전화만 돌려준다(찾기 후보에는 전화가 없다 · 2026-12-31). 휴대전화(phone1) 먼저, 없으면 phone2.
+//   가져간 일은 「바꾼 기록」에 한 줄 더 남긴다(phone: true — 번호는 싣지 않는다).
+async function nfPersonPhone(ctx: Ctx, name: unknown, pick: unknown, check: any) {
+  const got = await pickedPerson(name, pick, check, "phone1,phone2,");
+  if (!got.ok) return got;
+  const phone = phoneOf(got.row.phone1) || phoneOf(got.row.phone2) || "";
+  await audit(ctx, "people.lookup", "", { q: got.q.name, count: 1, from: "newfamily", phone: true });
+  return { ok: true as const, phone };
+}
 // 새가족(2026-10-07 · nf-db.ts) — 인도자·섬김이 고르기의 명부 찾기는 성경필사·교육과 같은 함수(교인ID 없음 · 기록 people.lookup from:"newfamily").
-const nf = makeNf(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b, "newfamily"), allRows });
+const nf = makeNf(db, audit, { peopleLookup: (ctx, b) => evPeopleLookup(ctx, b, "newfamily"), personPhone: nfPersonPhone, allRows });
 // 헌금내역조회동의서(2026-12-11 · consent-db.ts) — 명단·현황. 표·함수는 성경암송 supabase/offering_consent.sql 의 것.
 //   allRows = 1000줄 쪽 넘기기(명단이 PostgREST max_rows 에서 조용히 잘리지 않게 — nf 와 같은 꼴)
 const consent = makeConsent(db, audit, { allRows });

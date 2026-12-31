@@ -38,6 +38,7 @@ const PHOTO_COL: Record<string, string> = { card: "card_photo", welcome: "welcom
 //        allRows: 1,000줄 쪽 넘기기(index.ts) · now: 시험이 날짜를 고정한다
 export function makeNf(db: Db, audit: Audit, deps: {
   peopleLookup: (ctx: any, b: any) => Promise<any>;
+  personPhone: (ctx: any, name: unknown, pick: unknown, check: any) => Promise<any>;   // 고른 한 분의 전화(카드의 인도자)
   allRows: (build: () => any) => Promise<any[]>;
   now?: () => number;
 }) {
@@ -277,6 +278,8 @@ export function makeNf(db: Db, audit: Audit, deps: {
   async function nfPeopleFind(ctx: any, b: any) {
     const v = await viewOf(ctx);
     if (!(canCardWrite(v) || canAssign(v))) return NOT_ASSIGNED;
+    // pick 이 오면 고른 분의 전화 — 카드를 쓰는 분에게만
+    if (b.pick !== undefined) return canCardWrite(v) ? deps.personPhone(ctx, b.name, b.pick, b.check) : NOT_ASSIGNED;
     return deps.peopleLookup(ctx, b);
   }
 

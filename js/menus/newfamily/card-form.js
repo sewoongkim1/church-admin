@@ -146,6 +146,16 @@ export function openCardForm({ call, got = null, today, helpers = [] }) {
           const p = r.people[Number(pick)];
           g.querySelector('[data-f="gname"]').value = p.name;
           g.querySelector('[data-f="gmok"]').value = foundMok(p);
+          // 전화는 고른 한 분 것만 따로 받는다. 명부에 번호가 없으면 손으로 적은 것은 두고, 앞서 명부에서 채운 것(다른 분)은 비운다.
+          fb.disabled = true;
+          const t = await call("nfPeopleFind", { name, pick: Number(pick), check: p });
+          fb.disabled = false;
+          if (!fb.isConnected) return;
+          const ph = g.querySelector('[data-f="gphone"]');
+          if (ph.value === ph.dataset.auto) ph.value = "";
+          ph.dataset.auto = "";
+          if (!t.ok) await dialog({ text: failText(t), cancel: null });
+          else if (t.phone) ph.value = ph.dataset.auto = t.phone;
         }
       });
       root.addEventListener("change", (e) => {

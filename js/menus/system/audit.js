@@ -82,12 +82,15 @@ export const LOOKUP_HISTORY_EDIT = "명부 찾기(사역 이력 고치기)";
 export const LOOKUP_EDUCATION = "명부 찾기(교육신청)";
 // 봉사 당번 대신 넣기 — 교인명부에서 이름으로 찾은 것(from:"duty")
 export const LOOKUP_DUTY = "명부 찾기(봉사 당번)";
+// 새가족 카드의 인도자를 고르며 그분 전화를 가져간 것(from:"newfamily" · phone)
+export const LOOKUP_NF_PHONE = "명부에서 전화 가져옴(새가족 인도자)";
 export function labelOf(r) {
   const a = (r && r.action) || "";
   if (a === "people.lookup" && r.detail && r.detail.from === "ministry") return LOOKUP_MINISTRY;
   if (a === "people.lookup" && r.detail && r.detail.from === "history") return LOOKUP_HISTORY;
   if (a === "people.lookup" && r.detail && r.detail.from === "history-check") return LOOKUP_HISTORY_CHECK;
   if (a === "people.lookup" && r.detail && r.detail.from === "history-edit") return LOOKUP_HISTORY_EDIT;
+  if (a === "people.lookup" && r.detail && r.detail.from === "newfamily" && r.detail.phone) return LOOKUP_NF_PHONE;
   if (a === "people.lookup" && r.detail && r.detail.from === "education") return LOOKUP_EDUCATION;
   if (a === "people.lookup" && r.detail && r.detail.from === "duty") return LOOKUP_DUTY;
   return LABEL[a] || a;

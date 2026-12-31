@@ -33,7 +33,7 @@ test("birthIn — 여덟 자리·여섯 자리·구분 글자", () => {
 test("cardToForm — 새 카드는 오늘·본인 한 줄·인도자 두 칸", () => {
   const f = cardToForm(null, "2026-10-11");
   assert.equal(f.regDate, "2026-10-11");
-  assert.equal(f.consent, false);
+  assert.equal(f.consent, true);   // 새 카드는 체크된 채로(2026-12-31)
   assert.equal(f.people.length, 1);
   assert.equal(f.people[0].relation, "본인");
   assert.equal(f.people[0].target, null);   // 예/아니오를 골라야 한다

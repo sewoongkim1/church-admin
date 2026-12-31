@@ -88,7 +88,7 @@ export const blankGuide = () => ({ name: "", mok: "", phone: "" });
 // nfCardGet 의 답 → 폼 값(없으면 새 카드)
 export function cardToForm(r, today) {
   if (!r) return { cardId: "", base: "", regDate: today, service: "", helperId: "", address: "", carNo: "", note: "", selfCome: false, draft: false,
-    consent: false, people: [blankPerson(true)], guides: [blankGuide(), blankGuide()] };
+    consent: true, people: [blankPerson(true)], guides: [blankGuide(), blankGuide()] };
   const c = r.card || {};
   const guides = (r.guides || []).map((g) => ({ name: g.name || "", mok: g.mok || "", phone: g.phone || "" }));
   while (guides.length < 2) guides.push(blankGuide());
