@@ -2065,6 +2065,12 @@ body.ec-cert-on{overflow:hidden}
 .nf-target > span small{display:block;margin-top:2px;line-height:1.45}
 .nf-check{display:flex;align-items:flex-start;gap:8px;min-height:var(--tap);margin-bottom:10px;line-height:1.45}
 .nf-check input{flex:none;width:22px;height:22px;margin-top:1px}
+/* 새가족 카드의 두 칸 줄 — 이름|성별 · 생년월일|음력 · 휴대전화|전화(2026-12-31). 음력은 입력 칸 높이에 맞춘다 */
+.nf-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+.nf-pair .field input{padding:0 8px}
+.nf-pair-birth{grid-template-columns:minmax(0,1fr) auto}
+.nf-pair-birth .nf-check{align-items:center;margin-bottom:12px;padding:0 4px;white-space:nowrap}
+.nf-pair-birth .nf-check input{margin-top:0}
 .nf-consent{padding:10px;border:1px solid var(--ghost-bd);border-radius:10px;background:var(--ghost-bg);font-weight:700}
 .nf-add{margin-bottom:14px}
 .nf-guide{margin-bottom:12px;padding:12px 12px 2px;border:1px dashed var(--border);border-radius:12px}

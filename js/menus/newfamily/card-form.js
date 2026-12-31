@@ -18,12 +18,12 @@ function personHtml(p, i) {
   return `<fieldset class="nf-person" data-person data-id="${esc(p.id || "")}">
     <legend>${first ? "새가족 본인" : `가족 ${i}`}${first ? "" : ` <button type="button" class="nf-x" data-del aria-label="이 줄 빼기">빼기</button>`}</legend>
     ${first ? "" : txt("relation", "관계", p.relation, `maxlength="10" placeholder="예: 배우자 · 자녀"`)}
-    ${txt("name", "이름", p.name, `maxlength="20"`)}
-    <div class="field"><span>성별</span>${seg("gender", [["남", "남"], ["여", "여"]], p.gender)}</div>
-    ${txt("birth", "생년월일", p.birth, `inputmode="numeric" maxlength="14" placeholder="예: 19591015"`)}
-    <label class="nf-check"><input type="checkbox" data-f="birthLunar" ${p.birthLunar ? "checked" : ""}> 음력</label>
-    ${txt("phone", "휴대전화", p.phone, `inputmode="tel" maxlength="14" placeholder="010-0000-0000"`)}
-    ${first ? txt("tel", "전화(집)", p.tel, `inputmode="tel" maxlength="14"`) : ""}
+    <div class="nf-pair">${txt("name", "이름", p.name, `maxlength="20"`)}
+      <div class="field"><span>성별</span>${seg("gender", [["남", "남"], ["여", "여"]], p.gender)}</div></div>
+    <div class="nf-pair nf-pair-birth">${txt("birth", "생년월일", p.birth, `inputmode="numeric" maxlength="14" placeholder="예: 19591015"`)}
+      <label class="nf-check"><input type="checkbox" data-f="birthLunar" ${p.birthLunar ? "checked" : ""}> 음력</label></div>
+    <div class="${first ? "nf-pair" : ""}">${txt("phone", "휴대전화", p.phone, `inputmode="tel" maxlength="14" placeholder="010-0000-0000"`)}
+      ${first ? txt("tel", "전화(집)", p.tel, `inputmode="tel" maxlength="14"`) : ""}</div>
     <div class="field"><span>세례</span>${seg("baptized", [["yes", "받음"], ["no", "안 받음"], ["unknown", "모름"]], p.baptized)}</div>
     <div class="field nf-target"><span>수료 대상 <small>(교육을 받고 등록식에 서실 분 — 아이는 아니오 · 청년·장년은 본인께 여쭤 보세요)</small></span>
       ${seg("target", [["true", "예"], ["false", "아니오"]], p.target === null ? "" : String(p.target))}</div>
